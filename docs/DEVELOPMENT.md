@@ -7,7 +7,8 @@
 | 用途 | 环境 |
 | --- | --- |
 | 网页运行 | Chrome / Edge；直接打开 `v4/index.html` 或使用静态服务器 |
-| 规则和桥接测试 | Node.js 20 或更新版本；不需要 `npm install` |
+| 规则和桥接测试 | Node.js 20 或更新版本；`npm test` 不需要 `npm install` |
+| 类型检查、界面冒烟测试 | 先 `npm install`（TypeScript、Playwright 仅开发时用），再 `npm run typecheck` / `npm run test:ui` |
 | Windows 构建 | Windows x64、.NET Framework 4.8、Windows PowerShell 5.1 |
 | 编译器 | `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe` |
 | WebView2 SDK | 1.0.4191.47，使用 `net462` 程序集和 x64 Loader |

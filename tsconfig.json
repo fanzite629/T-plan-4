@@ -1,0 +1,15 @@
+{
+  // Type check for the page scripts without a build step: `npm run typecheck`.
+  // The scripts stay plain JavaScript; TypeScript only reads them.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": false,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["v4/js/**/*.js", "v4/types/*.d.ts"]
+}

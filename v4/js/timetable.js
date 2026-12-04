@@ -162,7 +162,7 @@
     return text(value).replace(/[一二三四五六七八九十]+/g, n => cn[n] || n).replace(/[第节\s]/g, '').replace(/[—–~～至]/g, '-');
   }
   function fromText(value, inherited = {}) {
-    const raw = text(value), row = { title: '', weekday: '', weeks: '', periods: '', startTime: '', endTime: '', room: '', teacher: '', date: '', ...inherited, evidence: raw };
+    const raw = text(value), row = /** @type {Record<string, any>} */ ({ title: '', weekday: '', weeks: '', periods: '', startTime: '', endTime: '', room: '', teacher: '', date: '', ...inherited, evidence: raw });
     const d = raw.match(/(?:星期|周|礼拜)[一二三四五六日天1-7]/), w = raw.match(weekPattern), p = raw.match(periodPattern), t = raw.match(timePattern), date = raw.match(/\b\d{4}-\d{2}-\d{2}\b/);
     if (d) row.weekday = day(d[0]);
     if (w) row.weeks = w[1].replace(/\s/g, '').replace(/[—–~～至]/g, '-') + (w[2] || '');

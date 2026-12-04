@@ -115,7 +115,7 @@
 
   /* Runs one user turn. `chat(system, user)` calls the model; `tools` maps tool names to functions.
      `onStep` reports what the agent is doing so the UI can show it. */
-  async function run({ context, attachments = [], library = new Map(), chat, tools = {}, onStep = () => {}, signal = null }) {
+  async function run({ context, attachments = [], library = new Map(), chat, tools = {}, onStep = /** @type {(name: string, args: any) => void} */ (() => {}), signal = null }) {
     const toolResults = [];
     const documents = attachments.filter((a) => !a.image);
     const pictures = attachments.filter((a) => a.image);

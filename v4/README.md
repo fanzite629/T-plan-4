@@ -58,13 +58,13 @@ exports and the planning assistant receives confirmed course times for the next 
 
 | File | Purpose |
 | --- | --- |
-| `js/core.js` | Pure rules: state, action validation, proposals, timer, profile, model context, local parser |
+| `js/core.js`, `js/core/*.js` | Pure rules, one file per subject (state, actions, timer, money, repeats, …); `core.js` assembles them |
 | `js/onboarding.js` | First-use welcome and reusable preference draft/save/cancel form |
 | `js/agent.js` | System prompt, reply protocol, tool loop |
 | `js/providers.js` | Provider presets and request shapes for listing models and chatting |
 | `js/files.js` | File-to-text parsing (ZIP/XML reader for Office files, pdf.js for PDF) |
 | `js/platform.js` | Browser/desktop storage, model transport and desktop timer bridge |
-| `js/app.js` | Rendering and events |
+| `js/app/*.js` | Rendering and events, one file per feature; shared state on `window.TPlanApp` (see `js/app/base.js`) |
 | `vendor/pdfjs/` | pdf.js 3.11.174 (Apache-2.0) |
 | `core.test.cjs` | Tests for `core.js` and `agent.js` |
 

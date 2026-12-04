@@ -3,7 +3,7 @@
   'use strict';
   window.TPlanOnboarding = function ({ getState, commit, h, icon, toast }) {
     const C = window.TPlanCore;
-    const dialog = document.querySelector('#onboarding');
+    const dialog = /** @type {HTMLDialogElement} */ (document.querySelector('#onboarding'));
     let origin;
     dialog.addEventListener('close', () => { if (origin && origin.isConnected) origin.focus(); });
     function open(firstRun = false) {
