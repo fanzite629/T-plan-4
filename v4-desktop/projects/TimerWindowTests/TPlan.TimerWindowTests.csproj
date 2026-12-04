@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Floating timer window checks. Windows only. Run via test-timer-window.ps1. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>TimerWindowTests</AssemblyName>
+    <ApplicationManifest>$(Repo)desktop\app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Src)TimerWindow.cs;$(Src)TimerWindowTests.cs" />
+  </ItemGroup>
+</Project>

@@ -4,13 +4,12 @@ using System.Text;
 using System.Linq;
 using System.Collections;
 using System.Collections.Generic;
-using System.Web.Script.Serialization;
 using System.Text.RegularExpressions;
 
 // Local capabilities only. No arbitrary process execution and no network listener.
 internal sealed class ConnectorService {
     readonly string root, configPath;
-    readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 32000000 };
+    readonly Json json = new Json(32000000);
     internal ConnectorService(string dataRoot) { root = Path.GetFullPath(dataRoot); Directory.CreateDirectory(root); configPath = Path.Combine(root, "connectors.json"); }
     internal static string Text(IDictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) && v != null ? Convert.ToString(v) : ""; }
     static bool Flag(IDictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k,out v) && v is bool && (bool)v; }

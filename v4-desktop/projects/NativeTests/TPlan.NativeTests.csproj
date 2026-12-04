@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- SQLite storage, DPAPI secret and HTTP gateway checks. Windows only (winsqlite3, DPAPI). Run via test-native.ps1. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>NativeTests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Src)Database.cs;$(Src)HttpGateway.cs;$(Src)NativeTests.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+</Project>

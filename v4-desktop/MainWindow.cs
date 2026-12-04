@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
-using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -17,7 +16,7 @@ internal sealed class MainWindow : Form
     readonly string root, qa;
     readonly bool studioTest;
     readonly HttpGateway gateway = new HttpGateway();
-    readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16000000 };
+    readonly Json json = new Json(16000000);
     readonly Timer watchdog = new Timer();
     readonly NotifyIcon notice = new NotifyIcon();
     int qaNotificationCount;

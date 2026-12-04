@@ -9,12 +9,22 @@
 | 网页运行 | Chrome / Edge；直接打开 `v4/index.html` 或使用静态服务器 |
 | 规则和桥接测试 | Node.js 20 或更新版本；`npm test` 不需要 `npm install` |
 | 类型检查、界面冒烟测试 | 先 `npm install`（TypeScript、Playwright 仅开发时用），再 `npm run typecheck` / `npm run test:ui` |
-| Windows 构建 | Windows x64、.NET Framework 4.8、Windows PowerShell 5.1 |
-| 编译器 | `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe` |
-| WebView2 SDK | 1.0.4191.47，使用 `net462` 程序集和 x64 Loader |
+| Windows 构建 | Windows x64、[.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)、Windows PowerShell 5.1 |
+| 桌面程序 | .NET 10（LTS，支持到 2028 年 11 月）WinForms，`win-x64` 自包含发布：使用者不需要安装 .NET |
+| WebView2 SDK | NuGet `Microsoft.Web.WebView2` 1.0.4191.47（版本固定在 `v4-desktop/projects/App/TPlan.App.csproj`） |
 | Fixed Runtime | 152.0.4191.62 x64，完整目录随程序分发 |
 
-本项目使用系统 C# 编译器直接编译，不要求安装 Visual Studio，也没有 `.csproj` 或 `dotnet build` 流程。最终使用者运行免安装版不需要 Node.js。
+C# 源码仍在 `v4-desktop/*.cs`；`v4-desktop/projects/` 下的项目文件列出各自编译哪些源码文件：
+
+| 项目 | 输出 |
+| --- | --- |
+| `projects/App` | `T计划 v4.exe` 主程序 |
+| `projects/Connectors` | `TPlan.Connectors.exe` 本地 MCP 连接器 |
+| `projects/NativeTests` | SQLite、DPAPI、HTTP 原生测试（Windows） |
+| `projects/TimerWindowTests` | 悬浮计时窗测试（Windows） |
+| `projects/JsonTests` | `Json.cs` 的格式检查，任何系统可跑：`dotnet run --project v4-desktop/projects/JsonTests` |
+
+不需要 Visual Studio。共享设置在 `v4-desktop/Directory.Build.props`。在 Linux / macOS 上也能 `dotnet build` 这些项目做编译检查，但只能在 Windows 上运行。最终使用者运行免安装版不需要 Node.js 或 .NET。
 
 ## 获取固定构建依赖
 
@@ -24,7 +34,7 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\Get-WebView2.ps1
 ```
 
-脚本从固定的官方 URL 下载 SDK NUPKG 和 Runtime CAB，核对记录的 SHA-256 后解包；已有完整目录时复用，并检查 SDK 版本与运行时主程序校验值。它不会静默选择最新版本，也不会自动安装系统 Evergreen Runtime。下载内容约 381 MB，解包后需要更多磁盘空间。
+构建本身通过 NuGet 获取 WebView2 SDK；这个脚本仍负责固定版本的 Fixed Runtime，以及随包分发的 SDK 许可文件。脚本从固定的官方 URL 下载 SDK NUPKG 和 Runtime CAB，核对记录的 SHA-256 后解包；已有完整目录时复用，并检查 SDK 版本与运行时主程序校验值。它不会静默选择最新版本，也不会自动安装系统 Evergreen Runtime。下载内容约 381 MB，解包后需要更多磁盘空间。
 
 ```text
 desktop/vendor/
@@ -56,7 +66,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\v4-desktop\build.ps1 `
   -OutputDirectory '.\v4-desktop\package-local' -Zip
 ```
 
-输出包含 EXE、SDK DLL、`app/` 页面、`runtime/` 完整运行时、`licenses/`、使用说明及 `SHA256SUMS.txt`。`-Zip` 额外生成 `v4-desktop/release/` 下的 ZIP 和 ZIP 自身 SHA-256 文件。默认解压顶层目录为 `package-4.2/`。
+输出包含 `T计划 v4.exe`、`TPlan.Connectors.exe`、.NET 10 运行库与 WebView2 SDK DLL、`app/` 页面、`runtime/` 完整运行时、`licenses/`、使用说明及 `SHA256SUMS.txt`。`-Zip` 额外生成 `v4-desktop/release/` 下的 ZIP 和 ZIP 自身 SHA-256 文件。默认输出目录为 `v4-desktop/package-4.3/`。自包含的 .NET 运行库约使解压后体积增加 110 MB。
 
 构建脚本会复制到指定输出目录；发布构建应使用新目录，避免旧输出中的残留文件进入压缩包。不要把输出目录设为源码根目录。构建不会清理或修改个人数据目录。
 
@@ -74,10 +84,10 @@ npm test
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\v4-desktop\test-native.ps1
-# 可追加 -VendorRoot '已有的依赖目录'
+powershell -NoProfile -ExecutionPolicy Bypass -File .\v4-desktop\test-timer-window.ps1
 ```
 
-测试在新建的 `v4-desktop/qa-output/native-*/` 目录编译与写入合成数据，验证 SQLite、DPAPI 和本机 HTTP；不调用外部模型，不读取用户个人数据库。
+测试在新建的 `v4-desktop/qa-output/native-*/` 目录编译与写入合成数据，验证 SQLite、DPAPI 和本机 HTTP，并检查 `Json.cs` 读写的数据格式；不调用外部模型，不读取用户个人数据库。悬浮计时窗测试打开真实窗口检查按钮和布局。
 
 ### WebView2 实际界面
 
@@ -85,7 +95,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\v4-desktop\test-native.ps1
 
 ```powershell
 $testDir = Join-Path (Get-Location) ('v4-desktop\qa-output\ui-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
-$exe = Join-Path (Get-Location) 'v4-desktop\package-4.2\T计划 v4.exe'
+$exe = Join-Path (Get-Location) 'v4-desktop\package-4.3\T计划 v4.exe'
 $process = Start-Process -FilePath $exe -ArgumentList @('--self-test', ('"' + $testDir + '"')) -PassThru -Wait
 Get-Content -LiteralPath (Join-Path $testDir 'result.json')
 ```

@@ -5,15 +5,13 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("T计划 v4")]
-[assembly: AssemblyDescription("T计划 v4 Windows 免安装版")]
-[assembly: AssemblyVersion("4.3.0.0")]
-[assembly: AssemblyFileVersion("4.3.0.0")]
+// Version, title and description are set in projects/App/TPlan.App.csproj.
 
 static class Program
 {
     [STAThread] static void Main(string[] args)
     {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); // was TPlan.exe.config on .NET Framework
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         string qa = null;

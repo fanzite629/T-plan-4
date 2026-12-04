@@ -66,3 +66,7 @@ Thumbs.db
 Profile/
 *.user
 *.suo
+
+# .NET build output
+/v4-desktop/projects/*/bin/
+/v4-desktop/projects/*/obj/

@@ -2,11 +2,10 @@ using System;
 using System.IO;
 using System.Text;
 using System.Collections.Generic;
-using System.Web.Script.Serialization;
 
 // MCP stdio endpoint: exposes selected activity and a handoff inbox, never credentials or shell access.
 static class ConnectorHost {
-    static readonly JavaScriptSerializer Json=new JavaScriptSerializer { MaxJsonLength=2000000 };
+    static readonly Json Json=new Json(2000000);
     static object Tool(string name,string description,Dictionary<string,object> props,string[] required) {
         return new { name=name,description=description,inputSchema=new { type="object",properties=props,required=required,additionalProperties=false } };
     }

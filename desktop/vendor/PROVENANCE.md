@@ -10,7 +10,7 @@
 - 包 SHA-256（已重新读取本地文件计算）：`F492BBF547D0DA329553B6727435B677579B1E9F91CC9E4A1AD029366D5F23D0`。
 - 解包目录：`sdk/`；`sdk/Microsoft.Web.WebView2.nuspec` 已核对包名、版本及 Microsoft 作者字段。
 - SDK 许可：[SDK-LICENSE.txt](SDK-LICENSE.txt)；附带通知：[SDK-NOTICE.txt](SDK-NOTICE.txt)。原件下载后位于 `sdk/LICENSE.txt` 和 `sdk/NOTICE.txt`。二进制分发需随材料保留其版权说明、许可条件和免责声明，不得暗示 Microsoft 背书。
-- SDK 与 Fixed Runtime 是不同构建输入；本应用使用 SDK 的 .NET Framework Core/WinForms 程序集和 x64 `WebView2Loader.dll`，不能仅携带 Runtime CAB。
+- SDK 与 Fixed Runtime 是不同构建输入；本应用从 4.3 起通过 NuGet 引用同版本 SDK（.NET 的 Core/WinForms 程序集和 x64 `WebView2Loader.dll`），下载的 SDK 目录只用于随包许可文件，不能仅携带 Runtime CAB。
 
 ## Fixed Version Runtime
 

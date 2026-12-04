@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- TPlan.Connectors.exe: the local MCP (stdio) host for Codex / WorkBuddy. No network port. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>TPlan.Connectors</AssemblyName>
+    <RootNamespace>TPlan</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Src)ConnectorHost.cs;$(Src)Connectors.cs;$(Src)Database.cs;$(Src)Json.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+</Project>

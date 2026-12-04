@@ -26,7 +26,7 @@
 
 ## 操作系统组件
 
-桌面宿主使用 Windows 的 .NET Framework、DPAPI 和 `winsqlite3.dll`。这些系统组件不作为项目源码复制或再实现。
+桌面宿主使用 .NET 10（MIT 许可，随包分发运行库）以及 Windows 的 DPAPI 和 `winsqlite3.dll`。这些系统组件不作为项目源码复制或再实现。
 
 ## 项目自有代码
 

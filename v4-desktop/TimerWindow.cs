@@ -212,6 +212,7 @@ internal sealed class TimerWindow : Form
     {
         internal bool Primary, Quiet, Outlined;
         string glyph; bool hover, pressed;
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
         internal string Glyph { get { return glyph; } set { glyph = value; Invalidate(); } }
         internal CardButton()
         {

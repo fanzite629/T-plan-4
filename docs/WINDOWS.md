@@ -6,7 +6,7 @@
 2. 在文件资源管理器中右键点击 ZIP，选择「全部解压缩」，解压到电脑本地目录。
 3. 打开解压后的 `package-4.2`，双击 `T计划 v4.exe`。`app`、`runtime`、DLL 和 `licenses` 与 EXE 放在同一目录。也可以为 EXE 创建桌面快捷方式。
 
-运行目标为 Windows 10/11 x64，要求 .NET Framework 4.8。固定版本 WebView2 已随包提供。
+运行目标为 Windows 10/11 x64。v4.2.0 要求 .NET Framework 4.8；从 4.3 起程序自带 .NET 10 运行库，不需要另外安装。固定版本 WebView2 已随包提供。
 
 ## 第一次使用
 

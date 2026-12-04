@@ -116,4 +116,4 @@ flowchart LR
 
 v4 网页原型来源于 [T-project-11-14](https://github.com/fanzite629/T-project-11-14)，整理时上游提交为 `7ecb9f1`，并包含该工作区随后实现的桌面封装和课表改动。此仓库独立保存当前源码快照，不携带旧仓库的 Git 历史、个人数据库或打包结果。
 
-`desktop/app.manifest`、`desktop/TPlan.exe.config`、`desktop/vendor/` 来源记录和 `v3-desktop/` 图标仍按原构建路径保留，均为 v4 的直接构建输入。
+`desktop/app.manifest`、`desktop/vendor/` 来源记录和 `v3-desktop/` 图标仍按原构建路径保留，均为 v4 的直接构建输入。

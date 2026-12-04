@@ -18,7 +18,7 @@ static class TimerWindowTests
     static bool Has(Form f, string text) { return f.Controls.OfType<Label>().Any(l=>l.Text==text); }
     [STAThread] static int Main(string[] args)
     {
-        Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
         if (args.Length > 0 && args[0] == "--preview") { Preview(args[1]); return 0; }
         try {
             var commands = new List<string>(); int restored = 0;

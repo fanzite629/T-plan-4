@@ -2,12 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
-using System.Drawing;
-using System.Reflection;
 using System.Security.Cryptography;
-using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.WinForms;
 [ComVisible(true), ClassInterface(ClassInterfaceType.AutoDual)]
 public class Database : IDisposable {
  IntPtr db;
