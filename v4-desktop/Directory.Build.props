@@ -1,0 +1,27 @@
+<Project>
+  <!-- Shared settings for the desktop projects in projects/. The C# sources stay in v4-desktop/ and each
+       project lists the files it compiles, so the same file can be part of the app, the connector host
+       and the tests. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <SelfContained>true</SelfContained>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Version>4.3.0</Version>
+    <Product>T计划</Product>
+    <Company>T计划</Company>
+    <Deterministic>true</Deterministic>
+    <DebugType>embedded</DebugType>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+    <!-- Lets the projects compile (not run) on Linux or macOS, e.g. for a quick check in CI. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!-- Keep only the Chinese satellite resources of the framework. -->
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <Src>$(MSBuildThisFileDirectory)</Src>
+    <Repo>$(MSBuildThisFileDirectory)..\</Repo>
+  </PropertyGroup>
+</Project>

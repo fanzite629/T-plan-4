@@ -12,7 +12,7 @@
 2. 打开解压后的 `package-4.2` 文件夹，双击 `T计划 v4.exe`。请保留同目录的 `app`、`runtime`、DLL 和许可文件。
 3. 首次打开可填写称呼、用途、专注时长、安排节奏和提醒偏好，也可跳过；已有数据的用户正常进入工作台，在「设置 → 个人节奏」修改偏好。导入课表时，先在「课表 → 学期与节次」保存学校作息，再拖入文件并核对预览。配置 AI 模型后可使用对话规划和模型识别。
 
-适用于 Windows 10/11 x64，要求 .NET Framework 4.8。ZIP 已包含 WebView2 运行组件，解压后即可启动。详细设置和常见问题见 [Windows 免安装版使用指南](docs/WINDOWS.md)。
+适用于 Windows 10/11 x64（v4.2.0 要求 .NET Framework 4.8；从 4.3 起改为自带 .NET 10 运行库，不需要另外安装）。ZIP 已包含 WebView2 运行组件，解压后即可启动。详细设置和常见问题见 [Windows 免安装版使用指南](docs/WINDOWS.md)。
 
 ## 功能
 
@@ -60,7 +60,7 @@ python -m http.server 8080 --bind 127.0.0.1
 
 ## 从源码构建 Windows 版
 
-运行目标为 Windows 10/11 x64 和 .NET Framework 4.8。构建结果包含固定版本 WebView2；使用者无需安装 Node.js、Python 或启动服务器。
+运行目标为 Windows 10/11 x64。构建需要 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)；构建结果自带 .NET 10 运行库和固定版本 WebView2，使用者无需安装 .NET、Node.js、Python 或启动服务器。
 
 需要自行编译时，在仓库根目录执行以下命令。
 

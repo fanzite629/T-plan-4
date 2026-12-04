@@ -50,6 +50,7 @@
     'startTimer：用户想现在就开始做时为 true，界面会在确认后自动打开计时窗口并按 steps 分段计时。',
     '',
     '【分区】每个分区有自己的对话。输入里有 currentSpace 时，用户正在这个分区里说话：新建的任务、习惯、目标都属于它，不要填 space。没有 currentSpace 时是总对话：每个新任务、习惯、目标都要从 spaces 里选一个最合适的名称填进 space，名称必须和 spaces 里的完全一样；都不合适才用 null。',
+    '有 currentSpace 时，只围绕当前分区和用户这次的请求规划，不要沿用其他分区的主题。scheduledCourses 是全局课程，busySlots 是其他分区已经占用的时间（date、time、minutes），都只用来避开时间冲突，不代表当前分区要推进的事情。全局偏好里的 purposes 也不能覆盖当前分区用途。当前分区资料不足时，先询问用户想安排什么。',
     '',
     '输入里的 currentSpaceType 是当前分区的用途：study（学习）以带 steps 的学习任务为主；project（项目）先用 add_goal 定目标和阶段，再安排任务；habit（习惯与健康）优先用 add_habit 表示要重复做的事，用 log_metric 记录体重这类数字，不要把每天重复的事拆成很多条单独的任务；life（生活事务）用简单的 add_task，不需要 steps。',
     '',
@@ -114,7 +115,7 @@
 
   /* Runs one user turn. `chat(system, user)` calls the model; `tools` maps tool names to functions.
      `onStep` reports what the agent is doing so the UI can show it. */
-  async function run({ context, attachments = [], library = new Map(), chat, tools = {}, onStep = () => {}, signal = null }) {
+  async function run({ context, attachments = [], library = new Map(), chat, tools = {}, onStep = /** @type {(name: string, args: any) => void} */ (() => {}), signal = null }) {
     const toolResults = [];
     const documents = attachments.filter((a) => !a.image);
     const pictures = attachments.filter((a) => a.image);

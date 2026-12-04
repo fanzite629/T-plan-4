@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const T = window.TPlanTimetable;
-  window.TPlanTimetableUI = function ({ getState, commit, toast, h, openWorkspace, openTask = () => {}, undoable = (label, apply) => apply(), courses: link = null, compose = null, refresh = () => {} }) {
+  window.TPlanTimetableUI = function ({ getState, commit, toast, h, openWorkspace, openTask = /** @type {(id: string) => void} */ (() => {}), undoable = (label, apply) => apply(), courses: link = null, compose = null, refresh = () => {} }) {
     let currentWeek = T.weekStart(new Date().toLocaleDateString('sv-SE')), activeDraft = null, jobId = 0;
     const dialog = h('dialog', { class: 'tt-dialog', 'aria-label': '导入课表' });
     const schoolDialog = h('dialog', { class: 'tt-dialog tt-school', 'aria-label': '学期与节次设置' });
@@ -144,7 +144,7 @@
       const main = document.querySelector('#main');
       let weekLabel = currentWeek + ' — ' + end;
       if (T.dateOK(s.settings.semesterStart) && currentWeek >= s.settings.semesterStart) {
-        const n = Math.round((new Date(currentWeek + 'T12:00:00') - new Date(s.settings.semesterStart + 'T12:00:00')) / 604800000) + 1;
+        const n = Math.round((new Date(currentWeek + 'T12:00:00').getTime() - new Date(s.settings.semesterStart + 'T12:00:00').getTime()) / 604800000) + 1;
         if (!s.settings.weekCount || n <= s.settings.weekCount) weekLabel += ' · 第 ' + n + ' 教学周';
       }
       const startMinute = Math.min(7 * 60, ...ev.map(e => Math.floor(T.minutes(e.startTime) / 60) * 60));

@@ -308,6 +308,84 @@ test('each space has its own conversation history', () => {
   assert.equal(C.buildContext(s, TODAY, 'x').history.length, 2);
 });
 
+test('life planning excludes study material but keeps occupied time and general coordination', () => {
+  const s = C.emptyState();
+  const study = 'space_1', life = 'space_4';
+  for (const spaceId of [study, life]) {
+    const title = spaceId === study ? '单片机隔离标记' : '买菜';
+    s.tasks.push({ id: spaceId, title, spaceId, date: TODAY, time: '18:00', minutes: 30, done: false, tags: [title], note: title, next: title });
+    s.goals.push({ id: spaceId, title, spaceId, deadline: TODAY, milestones: [] });
+    s.habits.push({ id: spaceId, title, spaceId, perWeek: 1, log: {} });
+    s.sessions.push({ id: spaceId, title, spaceId, date: TODAY, actual: 30, planned: 30 });
+    s.reflections.push({ text: title, spaceId, date: TODAY });
+    s.metrics.push({ name: title, spaceId, entries: [{ date: TODAY, value: 1 }] });
+    s.dates.push({ title, spaceId, date: TODAY });
+    s.messages.push({ role: 'user', text: title, spaceId });
+    C.addMemory(s, title, 1, 'ai', spaceId);
+  }
+  C.addMemory(s, '全局用户偏好', 2, 'user');
+  C.addMemory(s, '未知来源旧版AI记忆', 3, 'ai');
+  C.addMemory(s, '总对话主题', 4, 'ai', null);
+  C.setWeekPlan(s, C.weekStart(TODAY), { focus: '单片机隔离标记', capacity: 600 });
+  const before = JSON.stringify(s);
+  const ctx = C.buildContext(s, TODAY, '安排生活', life);
+  assert.equal(ctx.currentSpace, '生活');
+  assert.equal(ctx.currentSpaceType, 'life');
+  assert.equal(JSON.stringify(ctx).includes('单片机隔离标记'), false);
+  assert.deepEqual(ctx.memory, ['买菜', '全局用户偏好']);
+  assert.deepEqual(ctx.openTasks.map(t => t.title), ['买菜']);
+  assert.deepEqual(ctx.busySlots, [{ date: TODAY, time: '18:00', minutes: 30 }]);
+  assert.equal(ctx.thisWeek.plannedMinutes, 60);
+  assert.equal(ctx.thisWeek.focus, null);
+  assert.equal(JSON.stringify(C.history(s, TODAY, 14, life)).includes('单片机隔离标记'), false);
+  assert.equal(C.buildContext(s, TODAY, '统筹', null).openTasks.length, 2);
+  assert.equal(C.buildContext(s, TODAY, '统筹', null).memory.length, 5);
+  assert.equal(JSON.stringify(s), before, 'context construction does not modify saved data');
+  const forbidden = C.validateActions(C.assistantState(s, life), [{ type: 'complete_task', taskId: study }]);
+  assert.equal(forbidden.actions.length, 0);
+  assert.equal(forbidden.rejected.length, 1);
+});
+
+test('memory scopes survive reload; old notes recover only from exact source evidence', () => {
+  const s = C.emptyState();
+  C.addMemory(s, '相同内容', 10, 'ai', 'space_1');
+  assert.equal(C.addMemory(s, '相同内容', 11, 'ai', 'space_4'), true);
+  assert.equal(C.addMemory(s, '相同内容', 12, 'ai', 'space_4'), false);
+  C.addMemory(s, '旧学习记忆', 20, 'ai');
+  C.addMemory(s, '无法确认来源', 21, 'ai');
+  s.messages.push({ role: 'assistant', text: 'reply', at: 20, spaceId: 'space_1', learned: ['旧学习记忆'] });
+  const restored = C.normalize(JSON.parse(JSON.stringify(s)));
+  assert.equal(restored.memory.length, 4);
+  assert.equal(restored.memory.find(m => m.text === '旧学习记忆').spaceId, 'space_1');
+  assert.deepEqual(C.buildContext(restored, TODAY, 'x', 'space_4').memory, ['相同内容']);
+  assert.deepEqual(C.buildContext(restored, TODAY, 'x', 'space_1').memory, ['相同内容', '旧学习记忆']);
+  assert.equal(C.buildContext(restored, TODAY, 'x', null).memory.length, 4);
+});
+
+test('built-in and custom spaces can be deleted without losing contents, proposals or active timers', () => {
+  const s = C.emptyState();
+  const id = 'space_2';
+  s.tasks.push({ id: 'task', title: '项目资料', spaceId: id, date: TODAY, minutes: 30 });
+  for (const key of ['repeats', 'habits', 'goals', 'sessions', 'reflections', 'metrics', 'dates', 'cards', 'memory']) s[key].push({ id: key, spaceId: id });
+  s.messages.push({ id: 'msg', spaceId: id, proposal: { status: 'pending', actions: [{ type: 'add_goal', spaceId: id, milestones: [{ tasks: [{ title: '下一步', spaceId: id }] }] }] } });
+  s.timer = { taskId: 'task', startedAt: 123 };
+  const before = JSON.stringify(s);
+  const next = C.deleteSpace(s, id);
+  assert.equal(next.spaces.length, 3);
+  assert.equal(JSON.stringify(next).includes(id), false);
+  assert.equal(next.tasks[0].spaceId, null);
+  assert.equal(next.messages[0].proposal.actions[0].milestones[0].tasks[0].spaceId, null);
+  assert.deepEqual(next.timer, s.timer);
+  for (const key of ['tasks', 'repeats', 'habits', 'goals', 'sessions', 'reflections', 'metrics', 'dates', 'cards', 'messages', 'memory']) assert.equal(next[key].length, s[key].length);
+  assert.equal(JSON.stringify(s), before, 'original state remains available for undo');
+  let empty = C.emptyState();
+  for (const sp of empty.spaces) empty = C.deleteSpace(empty, sp.id);
+  assert.deepEqual(C.normalize(empty).spaces, [], 'reload must not restore deleted defaults');
+  empty.spaces.push({ id: 'custom', name: '我的分区', type: 'life' });
+  assert.equal(C.deleteSpace(empty, 'custom').spaces.length, 0);
+  assert.throws(() => C.deleteSpace(empty, 'missing'), /找不到/);
+});
+
 test('spaces have a type; older data gets sensible types', () => {
   assert.deepEqual(C.emptyState().spaces.map((x) => x.type), ['study', 'project', 'habit', 'life']);
   const old = C.normalize({ spaces: [{ id: 'space_3', name: '习惯与健康', color: '#000' }, { id: 'space_x', name: '微机原理', color: '#000' }, { id: 'space_y', name: 'y', color: '#000', type: 'bogus' }] });

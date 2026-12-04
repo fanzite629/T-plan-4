@@ -65,3 +65,10 @@ test('desktop reminder uses the native bridge with bounded content', () => {
   h.p.notify('x'.repeat(80), 'x'.repeat(300));
   assert.equal(h.sent[1].title.length, 60); assert.equal(h.sent[1].text.length, 240);
 });
+test('local connectors pair responses and surface native permission errors', async()=>{
+  const h=harness(),status=h.p.connect('status'),write=h.p.connect('write_note',{path:'note.md',text:'fixture'});
+  assert.equal(h.sent[0].kind,'connector-request');
+  h.reply({kind:'connector-response',id:h.sent[1].id,error:'请先允许写入'});
+  h.reply({kind:'connector-response',id:h.sent[0].id,result:{config:{}}});
+  await assert.rejects(write,/允许写入/);assert.deepEqual(await status,{config:{}});assert.equal(h.timers.size,0);
+});

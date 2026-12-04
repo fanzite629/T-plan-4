@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- T计划 v4.exe: the window, the WebView2 page host, storage, model HTTP and the floating timer. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>T计划 v4</AssemblyName>
+    <RootNamespace>TPlan</RootNamespace>
+    <AssemblyTitle>T计划 v4</AssemblyTitle>
+    <Description>T计划 v4 Windows 免安装版</Description>
+    <ApplicationIcon>$(Repo)v3-desktop\icon.ico</ApplicationIcon>
+    <ApplicationManifest>$(Repo)desktop\app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Src)Program.cs;$(Src)Database.cs;$(Src)MainWindow.cs;$(Src)HttpGateway.cs;$(Src)TimerWindow.cs;$(Src)Connectors.cs;$(Src)Json.cs" />
+    <EmbeddedResource Include="$(Repo)v3-desktop\icon.ico" LogicalName="icon" />
+    <EmbeddedResource Include="$(Src)qa.js" LogicalName="qa" />
+    <EmbeddedResource Include="$(Src)qa-timetable.js" LogicalName="qa-timetable" />
+    <EmbeddedResource Include="$(Src)qa-onboarding.js" LogicalName="qa-onboarding" />
+    <EmbeddedResource Include="$(Src)qa-studio-native.js" LogicalName="qa-studio-native" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4191.47" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.0" />
+  </ItemGroup>
+  <!-- The WebView2 package always references its WPF control too; this app uses only WinForms. -->
+  <Target Name="DropWebView2Wpf" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+</Project>

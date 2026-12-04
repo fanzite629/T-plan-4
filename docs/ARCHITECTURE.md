@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart LR
-    UI[app.js / timetable-ui.js] --> Core[core.js / timetable.js]
+    UI[js/app/*.js / timetable-ui.js] --> Core[js/core/*.js / timetable.js]
     UI --> Files[files.js 附件解析]
     UI --> Agent[agent.js 规划协议]
     Agent --> Providers[providers.js 请求格式]
@@ -23,8 +23,8 @@ flowchart LR
 
 | 文件 | 职责 |
 | --- | --- |
-| `v4/js/core.js` | 状态结构与兼容迁移、任务提议校验、计时、历史与规划上下文 |
-| `v4/js/app.js` | 主界面渲染、事件、设置、任务/习惯/目标与回看操作 |
+| `v4/js/core/*.js`、`v4/js/core.js` | 纯规则，按主题分为 15 个文件（见下表）；`core.js` 按固定顺序组装成 `TPlanCore` |
+| `v4/js/app/*.js` | 主界面，按功能分为 23 个文件（见下表），通过 `window.TPlanApp` 共享状态 |
 | `v4/js/agent.js` | 系统提示、结构化模型回复、工具循环与最终提议 |
 | `v4/js/providers.js` | 服务商预设、模型列表、文本/图像请求格式 |
 | `v4/js/platform.js` | 数据、密钥、HTTP 和原生计时命令的统一接口 |
@@ -32,7 +32,65 @@ flowchart LR
 | `v4/js/timetable.js` | 学期校验、文本/表格规则、单双周展开、去重、冲突、导入/撤销 |
 | `v4/js/timetable-ui.js` | 学期设置、文件导入、模型调用、预览编辑和周视图 |
 
-`core.js` 和 `timetable.js` 可通过 CommonJS 在 Node 中测试；界面文件直接通过浏览器脚本加载。修改加载顺序时，应保持课表规则先于依赖它的核心和界面模块。
+`core.js` 和 `timetable.js` 可通过 CommonJS 在 Node 中测试；界面文件直接通过浏览器脚本加载，不需要构建。修改加载顺序时，应保持课表规则先于依赖它的核心和界面模块。
+
+### 界面文件 `v4/js/app/`
+
+按 `index.html` 中的顺序加载，与原来单个 `app.js` 自上而下的执行顺序相同。共享规则写在 `base.js` 开头：状态只在 `app.state`，所有修改走 `commit()`/`change()`；函数在定义它的文件里发布到 `app`，后加载的文件在开头解构使用。
+
+| 文件 | 内容 |
+| --- | --- |
+| `base.js` | 共享状态 app.state、保存（commit/change）、对话会话 |
+| `dom.js` | h() 建元素、图标、提示条、撤销 |
+| `format.js` | 日期、时长、金额格式化 |
+| `trays.js` | 填充动画、托盘、文件堆叠 |
+| `interview.js` | 首次使用的点选问答 |
+| `rail.js` | 左侧导航与分区头像组 |
+| `tasks.js` | 任务筛选、标签、完成与收尾 |
+| `list.js` | 任务栏、批量操作、习惯、目标、今日概况 |
+| `upcoming.js` | 下一节课、考试与截止倒计时 |
+| `cards.js` | 复习卡片 |
+| `chat.js` | 对话、提议卡片、附件与发送 |
+| `timer.js` | 计时条、悬浮计时窗、提醒 |
+| `history.js` | 长期视图：日历、每周合计、成长轨迹 |
+| `money.js` | 收支页 |
+| `review.js` | 回看页 |
+| `repeats.js` | 重复任务规则 |
+| `dialogs.js` | 任务/习惯/分区/反思/记录/记忆对话框 |
+| `settings.js` | 设置面板 |
+| `embeds.js` | 接入工作室和课表界面 |
+| `composer.js` | 快速添加 |
+| `home.js` | 工作台便当格 |
+| `week.js` | 本周安排 |
+| `main.js` | 总渲染 render()、全局事件、启动（最后加载） |
+
+### 规则文件 `v4/js/core/`
+
+纯函数，不访问 DOM、存储或网络。每个文件把自己的函数登记到内部对象 `core`，`core.js` 依次执行它们并返回与拆分前相同的 `TPlanCore` 接口。
+
+| 文件 | 内容 |
+| --- | --- |
+| `basics.js` | 常量、通用工具、日期计算 |
+| `state.js` | 空状态、读入修复与迁移 |
+| `validate.js` | 字段校验、标签、个人偏好 |
+| `actions.js` | 助手提议的校验、确认与修改 |
+| `records.js` | 手动补记时间记录 |
+| `week.js` | 本周安排 |
+| `money.js` | 收支统计 |
+| `history.js` | 长期视图与回顾统计 |
+| `import-v3.js` | 读取 v3 导出 |
+| `cards.js` | 考试日期、复习卡片 |
+| `timer.js` | 习惯打卡、分段计时 |
+| `context.js` | 学习画像、模型上下文 |
+| `offline.js` | 本地解析 |
+| `repeats.js` | 重复任务 |
+| `planning.js` | 标签管理、估时、快速添加、空闲时段与重排 |
+
+### 检查
+
+- `npm test`：规则与平台的 Node 测试。
+- `npm run typecheck`：TypeScript 只读检查全部页面脚本（`tsconfig.json`、`v4/types/globals.d.ts`），不生成文件。
+- `npm run test:ui`：用 Playwright 打开页面走一遍主要界面；`--save` / `--compare` 可用来确认重构前后界面逐字一致（见 `tools/ui-smoke.cjs`）。
 
 ## 桌面文件
 
@@ -58,4 +116,4 @@ flowchart LR
 
 v4 网页原型来源于 [T-project-11-14](https://github.com/fanzite629/T-project-11-14)，整理时上游提交为 `7ecb9f1`，并包含该工作区随后实现的桌面封装和课表改动。此仓库独立保存当前源码快照，不携带旧仓库的 Git 历史、个人数据库或打包结果。
 
-`desktop/app.manifest`、`desktop/TPlan.exe.config`、`desktop/vendor/` 来源记录和 `v3-desktop/` 图标仍按原构建路径保留，均为 v4 的直接构建输入。
+`desktop/app.manifest`、`desktop/vendor/` 来源记录和 `v3-desktop/` 图标仍按原构建路径保留，均为 v4 的直接构建输入。

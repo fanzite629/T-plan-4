@@ -15,7 +15,7 @@ public sealed class HttpGateway : IDisposable
     bool disposed;
     public HttpGateway()
     {
-        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+        // TLS 1.2 and 1.3 are negotiated by the operating system on modern .NET; nothing to switch on here.
         client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate });
         client.Timeout = TimeSpan.FromSeconds(85);
         client.MaxResponseContentBufferSize = Limit;
