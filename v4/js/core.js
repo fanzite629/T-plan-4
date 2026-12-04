@@ -100,6 +100,11 @@
     const builtIn = { space_1: 'study', space_2: 'project', space_3: 'habit', space_4: 'life' };
     for (const sp of s.spaces) if (!SPACE_TYPES.some((t) => t.id === sp.type)) sp.type = builtIn[sp.id] || 'study';
     const spaceIds = new Set(s.spaces.map((x) => x.id));
+    // Recover old AI notes only from their recorded source message; never guess from keywords.
+    for (const m of s.memory) if (m.spaceId === undefined && m.source !== 'user') {
+      const origin = s.messages.find((msg) => msg.at === m.at && Array.isArray(msg.learned) && msg.learned.includes(m.text));
+      if (origin) m.spaceId = origin.spaceId || null;
+    }
     s.repeats = (Array.isArray(raw.repeats) ? raw.repeats : []).map((r) => {
       if (!isObject(r) || typeof r.id !== 'string' || !r.id) return null;
       const title = cleanText(r.title, 150), rule = cleanRule(r.rule, todayISO());
@@ -358,7 +363,7 @@
         // Line breaks are kept: a reflection is the user's own writing, often transcribed from a photo.
         const text = typeof a.text === 'string' ? a.text.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000) : '';
         if (!text) throw new Error('反思内容为空');
-        return { type: 'add_reflection', text, date: validDate(a.date) ? a.date : null };
+        return { type: 'add_reflection', text, date: validDate(a.date) ? a.date : null, spaceId: pickSpace(state, a) };
       }
       case 'remember': {
         const text = cleanText(a.text, 300);
@@ -436,7 +441,7 @@
     } else if (a.type === 'log_metric') {
       logMetric(s, a, now);
     } else if (a.type === 'add_reflection') {
-      s.reflections.push({ id: uid('r'), date: a.date || todayISO(new Date(now)), text: a.text, at: now, source: origin });
+      s.reflections.push({ id: uid('r'), date: a.date || todayISO(new Date(now)), text: a.text, at: now, source: origin, spaceId: a.spaceId || null });
     } else if (a.type === 'remember') {
       addMemory(s, a.text, now, origin);
     } else if (a.type === 'log_time') {
@@ -881,10 +886,24 @@
     return metric;
   }
 
-  function addMemory(s, text, now, source) {
+  // Deleting a category preserves its contents and active timer; only the category link is removed.
+  function deleteSpace(state, spaceId) {
+    if (!state.spaces.some((sp) => sp.id === spaceId)) throw new Error('找不到这个分区');
+    const s = clone(state);
+    s.spaces = s.spaces.filter((sp) => sp.id !== spaceId);
+    const detach = (value) => {
+      if (!value || typeof value !== 'object') return;
+      if (value.spaceId === spaceId) value.spaceId = null;
+      for (const child of Object.values(value)) if (child && typeof child === 'object') detach(child);
+    };
+    for (const key of ['tasks', 'repeats', 'habits', 'goals', 'sessions', 'reflections', 'metrics', 'dates', 'cards', 'messages', 'memory']) detach(s[key]);
+    return s;
+  }
+
+  function addMemory(s, text, now, source, spaceId) {
     const clean = cleanText(text, 300);
-    if (!clean || s.memory.some((m) => m.text === clean)) return false;
-    s.memory.push({ id: uid('m'), text: clean, at: now, source });
+    if (!clean || s.memory.some((m) => m.text === clean && m.spaceId === spaceId)) return false;
+    s.memory.push({ id: uid('m'), text: clean, at: now, source, ...(spaceId !== undefined ? { spaceId } : {}) });
     if (s.memory.length > 80) s.memory = s.memory.slice(-80);
     return true;
   }
@@ -1122,13 +1141,29 @@
 
   /* ---------- assistant context ---------- */
   /* Everything the model is allowed to see. Facts only; the model is told not to invent the rest. */
-  /* `thread` limits the conversation history to one space's chat (null is the general chat). */
+  // The general planner can coordinate everything. A space only receives its own subject matter.
+  function assistantState(state, thread) {
+    if (thread == null) return state;
+    const scoped = { ...state };
+    for (const key of ['tasks', 'repeats', 'goals', 'habits', 'sessions', 'metrics', 'reflections', 'dates', 'cards']) {
+      scoped[key] = state[key].filter((item) => item.spaceId === thread);
+    }
+    scoped.memory = state.memory.filter((m) => m.spaceId === thread || (m.spaceId === undefined && m.source === 'user'));
+    return scoped;
+  }
+
+  /* `thread` scopes both conversation and planning material (null is the general chat). */
   function buildContext(state, today, text, thread) {
+    const globalState = state;
+    state = assistantState(state, thread);
+    const current = state.spaces.find((sp) => sp.id === thread);
     const spaceName = (id) => (state.spaces.find((x) => x.id === id) || {}).name || null;
     const toDay = (ms) => todayISO(new Date(ms));
     const recentCutoff = addDays(today, -14);
     return {
       today,
+      ...(current ? { currentSpace: current.name, currentSpaceType: current.type } : {}),
+      ...(thread != null ? { busySlots: globalState.tasks.filter((t) => t.spaceId !== thread && !t.done && t.date >= today && t.date <= addDays(today, 13) && t.time).map((t) => ({ date: t.date, time: t.time, minutes: t.minutes })) } : {}),
       weekday: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][new Date(today + 'T12:00:00').getDay()],
       preferences: (({ railCompact, railFolded, listWidth, timerCompact, homeHidden, homeOrder, ...rest }) => rest)(state.settings.prefs), // layout choices mean nothing to the model
       planningPolicy: planningPreferences(state.settings.prefs),
@@ -1158,7 +1193,7 @@
       keyDates: upcomingDates(state, today).slice(0, 12).map((d) => ({ title: d.title, date: d.date, ...(d.time ? { time: d.time } : {}), daysLeft: d.daysLeft, kind: d.kind === 'goal' ? 'goalDeadline' : 'examOrDeadline', space: spaceName(d.spaceId) })),
       ...(state.cards.length ? { reviewCards: { ...cardStats(state, today), bySpace: state.spaces.map((x) => ({ space: x.name, ...cardStats(state, today, x.id) })).filter((x) => x.total).map((x) => ({ space: x.space, total: x.total, dueToday: x.dueToday })) } } : {}),
       ...(state.money.share ? { money: (() => { const m = moneySummary(state, today); return { currency: state.money.symbol, balance: m.balance, thisMonthIn: m.month.in, thisMonthOut: m.month.out, monthlyAllowance: state.money.monthly, allowanceLeft: m.budget ? m.budget.left : null, notSpentAfterAllThisMonth: m.month.saved }; })() } : {}),
-      thisWeek: (() => { const w = weekSummary(state, weekStart(today)); return { focus: w.focus || null, capacityMinutes: w.capacity, plannedMinutes: w.planned, undatedMinutes: w.unscheduled, recordedMinutes: w.recorded }; })(),
+      thisWeek: (() => { const w = weekSummary(globalState, weekStart(today)); return { focus: thread != null ? null : w.focus || null, capacityMinutes: w.capacity, plannedMinutes: w.planned, undatedMinutes: w.unscheduled, recordedMinutes: w.recorded }; })(),
       timerRunning: !!state.timer,
       history: state.messages.filter((m) => thread === undefined || (m.spaceId || null) === thread).slice(-12).map((m) => ({ role: m.role, text: m.text.slice(0, 1500) })),
       message: text,
@@ -1166,7 +1201,8 @@
   }
 
   /* Detailed records for the get_history tool. */
-  function history(state, today, days) {
+  function history(state, today, days, thread) {
+    state = assistantState(state, thread);
     const from = addDays(today, -Math.min(90, Math.max(1, Math.round(Number(days)) || 14)));
     return {
       from, to: today,
@@ -1642,9 +1678,9 @@
   return {
     VERSION, SPACE_COLORS, SPACE_TYPES, logMetric, PURPOSES, PACES, REMINDERS, planningPreferences, shouldNotify, needsOnboarding, savePreferences,
     clone, uid, todayISO, validDate, validTime, MONEY_CATEGORIES, addMoney, updateMoney, setMoneySettings, moneySummary, moneyCandles, moneyFlow, parseMoney, trajectory, addSession, updateSession, wrapUp, moveTask, setWeekPlan, weekSummary, isV3Export, convertV3, CARD_INTERVALS, newCard, dueCards, reviewCard, cardStats, upcomingDates, daysBetween, editTaskSteps, toggleTask, addDays, weekStart,
-    emptyState, normalize, validateActions, resolveProposal, editProposal, addMemory,
+    emptyState, normalize, validateActions, resolveProposal, editProposal, addMemory, deleteSpace,
     habitWeekCount, timerElapsed, timerView, startTimer, pauseTimer, resumeTimer, extendTimer, finishStep, stopTimer,
-    buildProfile, buildContext, history, parseLine, parseTaskLine, cleanTags, takeTags, parseWhen,
+    buildProfile, buildContext, assistantState, history, parseLine, parseTaskLine, cleanTags, takeTags, parseWhen,
     REPEAT_AHEAD, takeRepeat, cleanRule, occursOn, nextOccurrences, repeatLabel, materializeRepeats, addRepeat, updateRepeat, stopRepeat,
     parseDateLine, parseMoneyLine, freeSlots, spreadTasks, applySpread, reviewSummary, renameTag, deleteTag, estimateFactor, suggestMinutes, splitIntoSteps, localReply,
   };

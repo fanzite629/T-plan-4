@@ -13,7 +13,9 @@ internal sealed class MainWindow : Form
     const string Origin = "https://tplan-v4.local";
     readonly WebView2 web = new WebView2();
     readonly Database database;
+    readonly ConnectorService connectors;
     readonly string root, qa;
+    readonly bool studioTest;
     readonly HttpGateway gateway = new HttpGateway();
     readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16000000 };
     readonly Timer watchdog = new Timer();
@@ -23,9 +25,9 @@ internal sealed class MainWindow : Form
     Dictionary<string, object> snapshot;
     bool closing;
     bool qaMiniPassed;
-    internal MainWindow(string dataRoot, Database db, string testRoot)
+    internal MainWindow(string dataRoot, Database db, string testRoot, bool isStudioTest = false)
     {
-        root = dataRoot; database = db; qa = testRoot;
+        root = dataRoot; database = db; qa = testRoot; studioTest = isStudioTest; connectors = new ConnectorService(dataRoot);
         Text = qa == null ? "T计划 v4" : "T计划 v4 · 自动验收（独立测试数据）";
         Size = new Size(1280, 860); MinimumSize = new Size(860, 600); StartPosition = FormStartPosition.CenterScreen;
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("icon")) Icon = new Icon(stream);
@@ -71,6 +73,10 @@ internal sealed class MainWindow : Form
             core.NavigationCompleted += async delegate(object s, CoreWebView2NavigationCompletedEventArgs e) {
                 if (!e.IsSuccess) { Fail(new IOException("页面加载失败：" + e.WebErrorStatus)); return; }
                 if (qa != null && !closing) {
+                    if(studioTest) {
+                        using(var reader=new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("qa-studio-native"))) await core.ExecuteScriptAsync(reader.ReadToEnd());
+                        return;
+                    }
                     using (var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("qa-onboarding"))) await core.ExecuteScriptAsync(reader.ReadToEnd());
                     using (var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("qa-timetable"))) await core.ExecuteScriptAsync(reader.ReadToEnd());
                     using (var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("qa"))) await core.ExecuteScriptAsync(reader.ReadToEnd());
@@ -96,7 +102,20 @@ internal sealed class MainWindow : Form
         try { data = json.Deserialize<Dictionary<string, object>>(e.WebMessageAsJson); } catch { return; }
         if (data == null) return;
         string kind = Value(data, "kind"), id = Value(data, "id");
-        if (kind == "http-request" || kind == "http-cancel") {
+        if (kind == "connector-request") {
+            if(id.Length==0 || id.Length>100) return;
+            try {
+                string op=Value(data,"op"); object rawArgs; data.TryGetValue("args",out rawArgs);
+                var callArgs=rawArgs as Dictionary<string,object> ?? new Dictionary<string,object>();
+                object result;
+                if(op=="choose-vault") {
+                    using(var picker=new FolderBrowserDialog { Description="选择允许 T计划 连接的 Obsidian 知识库文件夹", ShowNewFolderButton=false }) {
+                        result=picker.ShowDialog(this)==DialogResult.OK ? connectors.ChooseVault(picker.SelectedPath) : connectors.Status();
+                    }
+                } else result=connectors.Call(op,callArgs);
+                Reply(new { kind="connector-response",id=id,result=result });
+            } catch(Exception ex) { Reply(new { kind="connector-response",id=id,error=ex.Message }); }
+        } else if (kind == "http-request" || kind == "http-cancel") {
             if (id.Length == 0 || id.Length > 100) return;
             if (kind == "http-cancel") { gateway.Cancel(id); return; }
             try {
@@ -125,6 +144,10 @@ internal sealed class MainWindow : Form
             if (!System.Text.RegularExpressions.Regex.IsMatch(name, "^[a-z0-9-]{1,50}$")) return;
             using (var stream = File.Create(Path.Combine(qa, name + ".png"))) await web.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, stream);
             Reply(new { kind = "qa-capture", name = name });
+        } else if (kind == "qa-choose-vault" && qa != null && studioTest) {
+            string vault=Path.Combine(qa,"fixture-vault");Directory.CreateDirectory(vault);
+            File.WriteAllText(Path.Combine(vault,"source.md"),"# 隔离测试笔记\n串口学习资料",new System.Text.UTF8Encoding(false));
+            Reply(new { kind="qa-choose-vault",result=connectors.ChooseVault(vault) });
         } else if (kind == "qa-notification-count" && qa != null) {
             Reply(new { kind = "qa-notification-count", count = qaNotificationCount });
         } else if (kind == "timer-state") {

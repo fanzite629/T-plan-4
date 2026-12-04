@@ -17,9 +17,16 @@
     const key = platform.loadKey(state.settings.agent.provider, state.settings.agent.provider);
     if (key) platform.saveKey(state.settings.agent.provider, key, state.settings.agent.provider);
   } catch { /* keys stay as they were */ }
-  const ui = { panelSection: 'model', mode: 'home',
+  const ui = { panelSection: 'appearance', mode: 'home',
      space: null, tag: null, selecting: false, selected: new Set(), tabs: {}, busy: false, busyText: '', draft: '', attachments: [], parsing: 0, search: '', abort: null };
-  const library = new Map(); // files read during this session, by name; kept out of saved state because they are large
+  const chatSessions = new Map(); // drafts and files never cross space boundaries or enter saved state
+  function chatSession(spaceId = ui.space) {
+    if (!chatSessions.has(spaceId)) chatSessions.set(spaceId, { draft: '', attachments: [], parsing: 0, library: new Map() });
+    return chatSessions.get(spaceId);
+  }
+  for (const key of ['draft', 'attachments', 'parsing']) Object.defineProperty(ui, key, {
+    get: () => chatSession()[key], set: (value) => { chatSession()[key] = value; },
+  });
   let pip = null; // floating timer window, when open
   let dueNotified = null;
   let editing = null; // the proposal step whose title is being edited: { message, action, step }
@@ -58,6 +65,9 @@
   }
 
   /* ---------- DOM helpers (text is always set as text, never as HTML) ---------- */
+  function replaceContent(el, ...children) {
+    el.replaceChildren(...children.flat(Infinity).filter((child) => child != null && child !== false));
+  }
   function h(tag, props, ...children) {
     const el = document.createElement(tag);
     for (const [key, value] of Object.entries(props || {})) {
@@ -72,6 +82,8 @@
     return el;
   }
   const ICONS = {
+    grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    lock: 'M5 10h14v11H5zM8 10V6a4 4 0 0 1 8 0v4',
     gear: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.4-3.5c0-.5 0-.9-.1-1.3l2-1.5-2-3.4-2.3.9c-.7-.6-1.5-1-2.3-1.3L14.3 3h-4l-.4 2.4c-.8.3-1.6.7-2.3 1.3l-2.3-.9-2 3.4 2 1.5a8 8 0 0 0 0 2.6l-2 1.5 2 3.4 2.3-.9c.7.6 1.5 1 2.3 1.3l.4 2.4h4l.4-2.4c.8-.3 1.6-.7 2.3-1.3l2.3.9 2-3.4-2-1.5c.1-.4.1-.8.1-1.3Z',
     plus: 'M12 5v14M5 12h14',
     send: 'M12 19V5M5 12l7-7 7 7',
@@ -361,13 +373,14 @@
       };
       return h('div', { class: 'rail-group' + (piled ? ' folded' : ''), role: 'group', 'aria-label': name }, head, piled ? pile() : items.map(item));
     };
-    $('#rail').replaceChildren(
+    replaceContent($('#rail'),
       h('button', { class: 'rail-toggle', 'aria-pressed': String(compact), title: compact ? '展开导航（显示名称）' : '收起导航（只显示头像）', 'aria-label': compact ? '展开导航' : '收起导航',
         onclick: () => { closeFan(true); setRailPref((p) => { p.railCompact = !compact; }); } }, icon('sidebar')),
       group('views', '视图', views, false),
       spaces.length ? group('spaces', '分区', spaces, true) : null,
       h('button', { class: 'rail-item', title: '新分区', 'aria-label': '新分区', onclick: () => openSpaceDialog(null) },
         h('span', { class: 'avatar dashed' }, icon('plus')), h('span', { class: 'rail-label' }, '新分区')),
+      h('button', { class: 'rail-manage', title: '管理分区：新建、改名或删除', 'aria-label': '管理分区', onclick: openSpaceManager }, icon('gear'), h('span', {}, '管理分区')),
     );
   }
 
@@ -803,7 +816,7 @@
         : type === 'project' ? [button('outline', '新建任务', () => openComposer('task'))]
           : [button('outline', '新建任务', () => openComposer('task')), button('ghost', '新习惯', () => openHabitDialog(null))];
     $('#list').style.setProperty('--dim', summaryOpen ? '1' : '0');
-    $('#list').replaceChildren(
+    replaceContent($('#list'),
       h('header', { class: 'list-head' },
         h('h2', {}, current ? current.name : '全部安排'),
         current ? null : h('button', { class: 'text-btn', title: '回到工作台', onclick: () => { ui.mode = 'home'; render(); } }, '‹ 工作台'),
@@ -1127,6 +1140,10 @@
         m.toolCalls ? h('span', { class: 'chip' }, '读取了 ' + m.toolCalls + ' 次资料') : null),
       m.attachments ? (m.attachments.length > 1 ? fileStack(m.id, m.attachments) : h('div', { class: 'files' }, m.attachments.map((f) => fileChip(f)))) : null,
       m.text ? h('div', { class: 'bubble' + (m.error ? ' error' : '') }, m.text) : null,
+      !mine && m.text && !m.error ? h('div', { class: 'message-tools' },
+        h('button', { onclick: () => studio.pin('chat', m.id, '对话 · ' + timeLabel(m.at), m.text) }, '放到工作室'),
+        h('button', { onclick: () => studio.writePreview(today() + ' 对话整理', '> 来源：T计划助手回答，请核对内容。\n\n' + m.text) }, '保存到 Obsidian'),
+        h('button', { onclick: () => studio.handoffDialog(m.text) }, '交接给助手')) : null,
       m.learned ? h('div', { class: 'learned' }, icon('brain'), '已记住：' + m.learned.join('；')) : null,
       m.proposal ? proposalCard(m) : null,
       m.questions ? questionCard(m, isLast) : null,
@@ -1134,6 +1151,7 @@
   }
   function renderChat() {
     const model = modelName();
+    const busyHere = ui.busy && ui.busySpace === ui.space;
     const thread = state.messages.filter(inThread);
     const last = thread.length - 1;
     const previous = $('#chatScroll');
@@ -1141,11 +1159,11 @@
     const chatKey = ui.space + ':' + thread.length + ':' + ui.busy + ':' + ui.busyText;
     const scroller = h('div', { class: 'chat-scroll', id: 'chatScroll' },
       thread.map((m, i) => messageRow(m, i === last)),
-      !thread.length && !ui.busy ? h('div', { class: 'welcome' },
+      !thread.length && !busyHere ? h('div', { class: 'welcome' },
         h('h3', {}, space(ui.space) ? '在「' + space(ui.space).name + '」里想推进什么？' : (state.settings.prefs.name ? state.settings.prefs.name + '，' : '') + '今天想推进什么？'),
         h('p', { class: 'sub' }, '告诉我你的任务、目标或者困难，也可以把课件、图片拖进来。我会先看你的安排和记录，再提出修改，你确认之后才会写入。'),
         h('div', { class: 'starters' }, (space(ui.space) ? STARTERS_BY_TYPE[space(ui.space).type] : preferredStarters()).map((text) => h('button', { class: 'pill soft', onclick: () => send(text) }, text)))) : null,
-      ui.busy ? h('div', { class: 'msg theirs' }, h('div', { class: 'bubble typing', role: 'status' }, h('i'), h('i'), h('i'), ui.busyText ? h('span', { class: 'sub' }, ui.busyText) : null)) : null);
+      busyHere ? h('div', { class: 'msg theirs' }, h('div', { class: 'bubble typing', role: 'status' }, h('i'), h('i'), h('i'), ui.busyText ? h('span', { class: 'sub' }, ui.busyText) : null)) : null);
     const input = h('textarea', {
       id: 'composer', rows: 2, maxLength: 4000, value: ui.draft,
       placeholder: model ? '说说你想做什么，或把课件、图片、代码文件拖进来' : '本地模式：例如「单片机 2小时」。连接模型后可以读课件',
@@ -1156,11 +1174,11 @@
     const picker = h('input', { type: 'file', multiple: true, hidden: true, onchange: (e) => { addFiles(e.target.files); e.target.value = ''; } });
     const main = $('#main');
     const here = space(ui.space);
-    main.replaceChildren(
+    replaceContent(main,
       h('header', { class: 'main-head' },
         h('div', {}, h('h2', {}, here ? here.name + ' · 规划助手' : '规划助手'), h('p', { class: 'sub' }, (here ? '这个分区自己的对话 · ' : '总对话 · ') + (model ? '模型：' + model : '本地模式，还没有连接 AI 模型'))),
         h('div', { class: 'head-actions' },
-          h('button', { class: 'pill soft', onclick: () => openSettings('memory') }, icon('note'), h('span', {}, '记忆 ' + state.memory.length + ' 条')),
+          h('button', { class: 'pill soft', onclick: () => openSettings('memory') }, icon('note'), h('span', {}, '记忆 ' + C.assistantState(state, ui.space).memory.length + ' 条')),
           !model ? h('button', { class: 'pill soft', onclick: () => openSettings('model') }, icon('plus'), h('span', {}, '连接模型')) : null)),
       scroller,
       h('div', { class: 'composer' },
@@ -1170,8 +1188,9 @@
         input,
         h('div', { class: 'composer-bar' },
           h('button', { class: 'icon-btn small', 'aria-label': '添加文件', title: '添加课件、图片或代码文件', onclick: () => picker.click() }, icon('clip')), picker,
-          h('span', { class: 'sub grow' }, here ? '新建的任务和目标会放进「' + here.name + '」' : '助手只会提议，你确认后才写入'),
-          ui.busy && ui.abort ? h('button', { class: 'send stop', 'aria-label': '停止回答', title: '停止回答', onclick: () => ui.abort.abort() }, icon('stop'))
+          h('button', { class: 'pill soft connector-trigger', onclick: () => studio.openConnectorDialog() }, icon('pop'), '连接器'),
+          h('span', { class: 'sub grow' }, ui.busy && !busyHere ? '另一段对话正在回答，完成后可发送' : here ? '新建的任务和目标会放进「' + here.name + '」' : '助手只会提议，你确认后才写入'),
+          busyHere && ui.abort ? h('button', { class: 'send stop', 'aria-label': '停止回答', title: '停止回答', onclick: () => ui.abort.abort() }, icon('stop'))
             : h('button', { class: 'send', id: 'send', 'aria-label': '发送', onclick: () => send() }, icon('send')))),
       h('div', { class: 'drop-hint' }, icon('file'), '松开，把文件交给助手'));
     updateSend();
@@ -1190,21 +1209,22 @@
     if (ui.mode === 'home' || ui.mode === 'week' || ui.mode === 'review' || ui.mode === 'money') { ui.mode = 'planner'; ui.space = null; } // files go to the general chat
     const files = [...fileList].slice(0, 6);
     if (!files.length) return;
+    const session = chatSession(); // parsing may finish after the user switches space
     if (files.some((f) => /课表|课程表|timetable|schedule/i.test(f.name))) toast('这像是课表。聊天里只会当作资料读，不会排进日程', { label: '去课表导入', run: () => {
-      ui.attachments = ui.attachments.filter((x) => !files.some((f) => f.name === x.name));
+      session.attachments = session.attachments.filter((x) => !files.some((f) => f.name === x.name));
       ui.mode = 'timetable'; render(); timetable.openImport(files);
     } });
-    ui.parsing += files.length;
+    session.parsing += files.length;
     render();
     for (const file of files) {
       try {
         const parsed = await Files.parseFile(file);
-        if (!parsed.image) library.set(parsed.name, parsed);
-        ui.attachments = ui.attachments.filter((x) => x.name !== parsed.name).concat(parsed);
+        if (!parsed.image) session.library.set(parsed.name, parsed);
+        session.attachments = session.attachments.filter((x) => x.name !== parsed.name).concat(parsed);
       } catch (error) {
         toast(file.name + '：' + error.message);
       }
-      ui.parsing--;
+      session.parsing--;
       render();
     }
     const box = $('#composer');
@@ -1226,6 +1246,7 @@
       if (state.settings.agent.vision === false) return toast('测试时这个模型不能识图。请在设置里换一个能识图的模型。');
     }
     const threadSpace = ui.space; // fixed now: the reply belongs to the conversation it was asked in, even if the user switches space meanwhile
+    const library = new Map(chatSession(threadSpace).library);
     const context = C.buildContext(state, today(), text, threadSpace);
     if (threadSpace) { context.currentSpace = space(threadSpace).name; context.currentSpaceType = space(threadSpace).type; }
     const sent = { id: C.uid('msg'), role: 'user', text, at: Date.now(), spaceId: threadSpace };
@@ -1239,6 +1260,7 @@
     const control = useModel ? new AbortController() : null;
     ui.abort = control;
     ui.busy = true;
+    ui.busySpace = threadSpace;
     ui.busyText = '';
     render();
     try {
@@ -1248,7 +1270,7 @@
           signal: control.signal,
           chat: (system, user, images) => platform.chat(state.settings.agent, system, user, images, undefined, control.signal),
           tools: {
-            get_history: (a) => C.history(state, today(), a.days),
+            get_history: (a) => C.history(state, today(), a.days, threadSpace),
           },
           onStep: (name, args) => { ui.busyText = (TOOL_LABELS[name] || (() => '正在查资料…'))(args); render(); },
         });
@@ -1267,10 +1289,10 @@
       if (error) { message.error = true; s.messages.push(message); return; }
       // Inside a space, everything new goes to that space; the model's own choice only counts in the general chat.
       const withSpace = answer.actions.map((a) => (a && typeof a === 'object' && threadSpace ? { ...a, spaceId: threadSpace } : a));
-      const checked = C.validateActions(s, withSpace);
+      const checked = C.validateActions(C.assistantState(s, threadSpace), withSpace);
       // Memory notes are saved right away (they are easy to review and delete); everything else waits for confirmation.
       const notes = [...answer.memory, ...checked.actions.filter((a) => a.type === 'remember').map((a) => a.text)];
-      const learned = notes.filter((note) => C.addMemory(s, note, now, message.source));
+      const learned = notes.filter((note) => C.addMemory(s, note, now, message.source, threadSpace));
       if (learned.length) message.learned = learned;
       const actions = checked.actions.filter((a) => a.type !== 'remember');
       if (actions.length) message.proposal = { status: 'pending', source: message.source, actions, startTimer: answer.startTimer };
@@ -1828,7 +1850,7 @@
       })) : h('p', { class: 'empty' }, m.entries.length ? '这个范围里没有符合条件的记录。' : '还没有任何记录。点右上角「记一笔」，或者在聊天里写「花了15买奶茶」「收到生活费1500」「忍住没买奶茶 15块」。'));
 
     root.append(figures, h('div', { class: 'money-grid' }, h('div', { class: 'review-col' }, chartCard, ledgerCard), h('div', { class: 'review-col' }, flowCard, piggyCard)), tip);
-    $('#main').replaceChildren(
+    replaceContent($('#main'),
       h('header', { class: 'tt-header' }, h('div', {}, h('h2', {}, '收支'), h('p', { class: 'sub' }, '红色是流入，绿色是流出。只是记录，不连接银行，也不会动真实的钱。' + (m.share ? '助手可以看到收支概况。' : '这些数字不会发给模型。'))),
         h('div', { class: 'tt-actions' }, h('button', { class: 'btn outline', onclick: openMoneySettings }, '初始资金与生活费'), h('button', { class: 'btn outline', onclick: () => openComposer('money', '忍住没买 ') }, '忍住了一次'), h('button', { class: 'btn dark', onclick: () => openComposer('money') }, icon('plus'), '记一笔'))),
       root);
@@ -2053,13 +2075,13 @@
       bentoTile('notes', 'bt-strip', 'notes', '从记录里看到的',
         h('div', { class: 'bento-notes' }, insights.slice(0, 2).map(([, title, text]) => h('p', {}, h('b', {}, title + '：'), text)))),
     ];
-    $('#main').replaceChildren(
+    replaceContent($('#main'),
       h('header', { class: 'tt-header' }, h('div', {}, h('h2', {}, '回看'), h('p', { class: 'sub' }, plainDate(start) + ' – ' + plainDate(end) + (isWeek && !reviewOffset ? '（本周）' : '') + ' · 只显示已记录的事实，时间长短不代表学习效果。')),
         h('div', { class: 'tt-week-nav' },
           isWeek ? h('button', { type: 'button', class: 'btn ghost', disabled: start <= earliest, onclick: () => go(reviewOffset - 1) }, '‹ 上一周') : null,
           isWeek ? h('button', { type: 'button', class: 'btn ghost', disabled: reviewOffset >= 0, onclick: () => go(reviewOffset + 1) }, '下一周 ›') : null,
           seg([['week', isWeek && reviewOffset ? '这一周' : '本周'], ['month', '近 30 天'], ['quarter', '近 12 周']], reviewPeriod, (key) => { if (key === 'week' && isWeek) reviewOffset = 0; reviewPeriod = key; reviewDay = null; render(); }, '看多长一段'))),
-      h('div', { class: 'review-scroll bento-page' }, h('div', { class: 'bento' }, tiles)));
+      h('div', { class: 'review-scroll bento-page editorial-page' }, studio.reviewPanel(start, end), h('div', { class: 'bento review-stats' }, tiles.slice(1))));
     refreshBento(details);
     $('.review-scroll').scrollTop = scrollAt;
   }
@@ -2178,6 +2200,7 @@
 
   function openDialog(title, fields, buttons) {
     const dialog = $('#dialog');
+    dialog.classList.remove('connector-dialog');
     const form = h('form', { method: 'dialog', onsubmit: (e) => e.preventDefault() }, h('h2', {}, title), ...fields, h('div', { class: 'dialog-actions' }, buttons));
     dialog.replaceChildren(form);
     if (!dialog.open) dialog.showModal();
@@ -2254,6 +2277,7 @@
       h('div', { class: 'field' }, h('label', { class: 'field' }, h('span', {}, '备注 / 链接（可以不填）'), noteBox), links),
       field('下次从哪里继续（可以留空，开始计时时会显示）', h('input', { name: 'next', maxLength: 300, value: v.next || '' })),
       stepEditor,
+      task ? h('button', { type: 'button', class: 'btn outline slim', onclick: () => studio.pin('task', task.id, task.title, task.note) }, '放到工作室') : null,
       task ? h('div', { class: 'row' }, h('button', { type: 'button', class: 'pill soft', onclick: () => openSessionDialog(null, { taskId: task.id }) }, icon('plus'), '补记这个任务花的时间'),
         h('span', { class: 'sub' }, '已记录 ' + minutesLabel(state.sessions.filter((x) => x.taskId === task.id).reduce((n, x) => n + x.actual, 0)))) : null,
     ], [
@@ -2313,6 +2337,32 @@
     form.title.focus();
   }
 
+  function openSpaceManager() {
+    openDialog('管理分区', [
+      h('p', { class: 'sub' }, '分区可以自由新建、改名、选择用途和颜色。自带分区也可以删除。'),
+      ...state.spaces.map((sp) => h('div', { class: 'row' },
+        h('span', { class: 'grow' }, sp.name, h('small', { class: 'sub' }, ' · ' + (C.SPACE_TYPES.find((t) => t.id === sp.type)?.name || '学习'))),
+        h('button', { type: 'button', class: 'btn outline slim', 'aria-label': '编辑「' + sp.name + '」', onclick: () => openSpaceDialog(sp) }, '编辑'),
+        h('button', { type: 'button', class: 'btn danger slim', 'aria-label': '删除「' + sp.name + '」', onclick: () => openDeleteSpaceDialog(sp) }, '删除'))),
+      !state.spaces.length ? h('p', { class: 'empty' }, '还没有分区，按自己的需要创建一个。') : null,
+    ], [h('button', { type: 'button', class: 'btn dark', onclick: () => openSpaceDialog(null) }, '+ 新分区'), h('span', { class: 'grow' }), cancelButton()]);
+  }
+
+  function openDeleteSpaceDialog(current) {
+    if ((ui.busy && ui.busySpace === current.id) || chatSession(current.id).parsing) return toast('这个分区正在回答或读取附件，完成后再删除');
+    const tasks = state.tasks.filter((t) => t.spaceId === current.id).length;
+    openDialog('删除「' + current.name + '」？', [
+      h('p', {}, '只删除分区，保留其中的内容。'),
+      h('p', { class: 'sub' }, '其中 ' + tasks + ' 项任务，以及习惯、目标和记录会变成未分区；对话和记忆移到总对话。课表与进行中的计时不受影响。删除后可立即撤销。'),
+    ], [cancelButton(), h('button', { type: 'button', class: 'btn danger', onclick: () => {
+      if ((ui.busy && ui.busySpace === current.id) || chatSession(current.id).parsing) return toast('请等待这个分区的回答或附件读取完成');
+      const previousSpace = ui.space;
+      if (ui.space === current.id) ui.space = null;
+      if (undoable('分区已删除，内容已保留为未分区，对话移到总对话', () => commit(C.deleteSpace(state, current.id)))) closeDialog();
+      else { ui.space = previousSpace; render(); }
+    } }, '确认删除分区')]);
+  }
+
   function openSpaceDialog(current) {
     let color = current ? current.color : C.SPACE_COLORS[state.spaces.length % C.SPACE_COLORS.length];
     const swatches = h('div', { class: 'swatches' }, C.SPACE_COLORS.map((c) =>
@@ -2325,11 +2375,7 @@
         courseTitles().map((title) => h('option', { value: title, selected: !!current && current.course === title }, title)))) : null,
       field('颜色', swatches),
     ], [
-      current ? h('button', { type: 'button', class: 'btn danger', onclick: () => {
-        ui.space = null;
-        undoable('分区已删除，里面的任务和习惯变成不分区', () => commit(C.normalize({ ...C.clone(state), spaces: state.spaces.filter((x) => x.id !== current.id) })));
-        closeDialog();
-      } }, '删除') : null,
+      current ? h('button', { type: 'button', class: 'btn danger', onclick: () => openDeleteSpaceDialog(current) }, '删除分区') : null,
       h('span', { class: 'grow' }), cancelButton(),
       h('button', { class: 'btn dark', onclick: () => {
         const name = form.name.value.trim();
@@ -2341,7 +2387,7 @@
           if (form.course && form.course.value) target.course = form.course.value; else delete target.course;
           if (!current) s.spaces.push(target);
         });
-        if (ok) closeDialog();
+        if (ok) { closeDialog(); if (!current) { ui.space = state.spaces[state.spaces.length - 1].id; ui.mode = 'planner'; render(); } }
       } }, '保存'),
     ]);
     form.name.focus();
@@ -2361,7 +2407,7 @@
         if (!text) return toast('请写一点内容');
         const ok = change((s) => {
           if (current) Object.assign(s.reflections.find((x) => x.id === current.id), { text, date });
-          else s.reflections.push({ id: C.uid('r'), date, text, at: Date.now(), source: 'user' });
+          else s.reflections.push({ id: C.uid('r'), date, text, at: Date.now(), source: 'user', spaceId: ui.space });
         });
         if (ok) closeDialog();
       } }, '保存'),
@@ -2538,11 +2584,11 @@
       memory: ['记忆', 'note', () => {
         const input = h('input', { name: 'memory', maxLength: 300, placeholder: '写一条希望助手长期记住的事', 'aria-label': '添加一条记忆',
           onkeydown: (e) => { if (e.key === 'Enter' && !e.isComposing) add(); } });
-        const add = () => { if (input.value.trim()) change((s) => C.addMemory(s, input.value, Date.now(), 'user')); };
+        const add = () => { if (input.value.trim()) change((s) => C.addMemory(s, input.value, Date.now(), 'user', ui.space || undefined)); };
         return [
-          h('p', { class: 'sub' }, '助手每次回答前都会读这些内容。它在聊天中学到的事会自动记在这里，你可以随时删除或自己添加。'),
+          h('p', { class: 'sub' }, '分区里的记忆只用于该分区；总对话可统筹所有分区。在总对话手动添加的记忆为全局共享。旧版助手记忆若无法确认来源，只用于总对话。'),
           state.memory.length ? h('ul', { class: 'memory' }, state.memory.map((m) => h('li', {},
-            h('span', {}, m.text, h('span', { class: 'sub' }, m.source === 'user' ? ' · 你添加的' : ' · 助手记下的')),
+            h('span', {}, m.text, h('span', { class: 'sub' }, (m.source === 'user' ? ' · 你添加的' : ' · 助手记下的') + ' · ' + (m.spaceId ? (space(m.spaceId)?.name || '原分区') : m.spaceId === undefined && m.source === 'user' ? '全局共享' : '总对话'))),
             h('button', { type: 'button', class: 'icon-btn small', 'aria-label': '修改这条记忆', title: '修改', onclick: () => openMemoryDialog(m) }, icon('edit')),
             h('button', { type: 'button', class: 'icon-btn small', 'aria-label': '删除这条记忆', title: '删除', onclick: () => change((s) => { s.memory = s.memory.filter((x) => x.id !== m.id); }) }, icon('trash')))))
             : h('p', { class: 'empty' }, '还没有记忆。例如：「我早上效率最高」「周三晚上有课」。'),
@@ -2562,17 +2608,22 @@
           h('button', { type: 'button', class: 'btn ghost', onclick: () => { closePanel(); undoable('对话已清空，任务、记录和记忆都还在', () => change((s) => { s.messages = []; })); } }, '清空对话')),
       ]],
     };
-    if (!sections[ui.panelSection]) ui.panelSection = 'model';
+    Object.assign(sections, studio.settingsSections());
+    if (!sections[ui.panelSection]) ui.panelSection = 'appearance';
     const [title, , body] = sections[ui.panelSection];
     const panel = $('#panel');
     const previous = panel.querySelector('.panel-content');
     const keep = previous && previous.dataset.section === ui.panelSection ? previous.scrollTop : 0;
     const content = h('div', { class: 'panel-content', 'data-section': ui.panelSection }, h('h3', { class: 'panel-title' }, title), body());
-    panel.replaceChildren(
+    replaceContent(panel,
       h('header', { class: 'panel-head' }, h('h2', {}, '设置'), h('button', { class: 'icon-btn small', 'aria-label': '关闭', onclick: closePanel }, icon('close'))),
       h('div', { class: 'panel-body' },
-        h('nav', { class: 'panel-nav', 'aria-label': '设置分类' }, Object.entries(sections).map(([id, [label, glyph]]) =>
-          h('button', { class: id === ui.panelSection ? 'on' : '', 'aria-current': id === ui.panelSection ? 'page' : null, onclick: () => { ui.panelSection = id; again(); } }, icon(glyph), label))),
+        h('nav', { class: 'panel-nav', 'aria-label': '设置分类' },
+          h('input', { class: 'settings-search', type: 'search', placeholder: '搜索设置', 'aria-label': '搜索设置', value: d.search || '', oninput: e => { d.search=e.target.value; for(const b of $('#panel').querySelectorAll('[data-settings-label]')) b.hidden=!b.dataset.settingsLabel.includes(d.search.trim()); } }),
+          ['appearance','workspace','model','rhythm','memory','review','connectors','privacy','usage','data','about'].map(id => {
+            const [label,glyph]=sections[id];
+            return h('button', { 'data-settings-label':label, hidden:!!d.search&&!label.includes(d.search.trim()), class: id === ui.panelSection ? 'on' : '', 'aria-current': id === ui.panelSection ? 'page' : null, onclick: () => { ui.panelSection = id; again(); } }, icon(glyph), label);
+          })),
         content));
     if (!panel.open) panel.showModal();
     content.scrollTop = keep;
@@ -2588,6 +2639,20 @@
   }
 
   /* ---------- shell ---------- */
+  const studio = window.TPlanStudioUI({ h, icon, getState: () => state, change, toast, openDialog, closeDialog, send, beginTimer,
+    currentMode: () => ui.mode, refresh: render, openSettings, closeSettings: closePanel,
+    timerPause: () => commit(C.pauseTimer(state,Date.now())), timerResume: () => commit(C.resumeTimer(state,Date.now())), timerFinish: finishCurrentStep, timerStop: stopTimerNow,
+    open: (mode, spaceId) => { ui.mode = mode; ui.space = spaceId || null; render(); },
+    openTask: id => { const task=state.tasks.find(x=>x.id===id); if(task)openTaskDialog(task); else toast('这个任务已被删除'); },
+    newTask: () => openComposer('task'), manageSpaces: () => openSpaceManager(), newSpace: () => openSpaceDialog(null),
+    newTaskInSpace: id => openTaskDialog(null,{title:'',date:today(),time:'',minutes:C.planningPreferences(state.settings.prefs).segment,space:id}),
+    attachNote: note => {
+      if(ui.mode!=='planner') { ui.mode='planner'; ui.space=null; }
+      const parsed={name:note.path,kind:'Markdown',text:note.text,units:note.text.length+' 字'};
+      const session=chatSession(); session.library.set(parsed.name,parsed);
+      session.attachments=session.attachments.filter(x=>x.name!==parsed.name).concat(parsed); render(); toast('已附到当前对话，发送后模型才会读取');
+    }
+  });
   const timetable = window.TPlanTimetableUI({ getState: () => state, commit, toast, h, compose: (text) => openComposer('course', text), refresh: () => render(), openWorkspace: () => { ui.mode = 'timetable'; render(); }, undoable, openTask: (id) => { const task = state.tasks.find((x) => x.id === id); if (task) openTaskDialog(task); },
     courses: {
       spaceFor: spaceForCourse,
@@ -2886,7 +2951,7 @@
       h('div', { class: 'cp-msg bot' }, h('div', { class: 'cp-bubble intro' }, h('p', {}, conf.intro),
         needsTerm ? h('p', { class: 'cp-error' }, '还没有设置学期第 1 周和每节课的时间：按节次写的课需要它，按钟点写的课和具体日期的课不需要。', h('button', { class: 'text-btn', onclick: () => timetable.settings(() => drawComposer()) }, ' 去设置 ›')) : null)),
       log.map(bubble));
-    composer.el.replaceChildren(
+    replaceContent(composer.el,
       h('header', { class: 'composer-head' }, h('h2', {}, conf.title), switcher, h('span', { class: 'grow' }),
         log.length ? h('button', { class: 'text-btn', onclick: () => { composer.logs[mode] = []; drawComposer(); } }, '清空') : null,
         links.map(([label, run]) => h('button', { class: 'text-btn', onclick: run }, label)),
@@ -2960,6 +3025,10 @@
   /* ---------- the workbench: one page that answers "what now, what today, how is the week going" ----------
      Everything here is read from the same data as the other pages; nothing is stored for it. */
   function renderHome() {
+    if (window.TPlanWorkspace.appearance(state).homeView === 'studio') {
+      const old=$('.studio-page'), scroll=old?.scrollTop||0, draft=$('.studio-composer textarea')?.value||'';
+      replaceContent($('#main'), studio.renderStudio()); $('.studio-page').scrollTop=scroll; $('.studio-composer textarea').value=draft; tick(); return;
+    }
     const t = today();
     const now = new Date();
     const clockNow = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
@@ -3228,9 +3297,9 @@
     };
     hero.classList.add('bento-tile', 'bt-hero');
     hero.setAttribute('data-bento', 'hero');
-    $('#main').replaceChildren(h('div', { class: 'home-scroll bento-page' },
+    replaceContent($('#main'), h('div', { class: 'home-scroll bento-page' },
       h('header', { class: 'home-head' }, h('div', {}, h('h2', {}, (state.settings.prefs.name ? state.settings.prefs.name + '，' : '') + hello), h('p', { class: 'sub' }, plainDate(t) + ' 周' + '日一二三四五六'[now.getDay()] + (weekNo && (!schedule.weekCount || weekNo <= schedule.weekCount) ? ' · 第 ' + weekNo + ' 教学周' : ''))),
-        h('div', { class: 'head-actions' }, h('button', { class: 'pill soft', title: '快捷键：在任何页面按 N', onclick: () => openComposer('task') }, icon('plus'), h('span', {}, '新建任务')), h('button', { class: 'pill soft', onclick: () => openComposer('course') }, icon('plus'), h('span', {}, '添加课程')), h('button', { class: 'pill soft', onclick: () => openSessionDialog(null) }, icon('plus'), h('span', {}, '补记时间')),
+        h('div', { class: 'head-actions' }, studio.modeSwitch(), h('button', { class: 'pill soft', title: '快捷键：在任何页面按 N', onclick: () => openComposer('task') }, icon('plus'), h('span', {}, '新建任务')), h('button', { class: 'pill soft', onclick: () => openComposer('course') }, icon('plus'), h('span', {}, '添加课程')), h('button', { class: 'pill soft', onclick: () => openSessionDialog(null) }, icon('plus'), h('span', {}, '补记时间')),
           h('button', { class: 'pill soft', title: '选择工作台显示哪些卡片、按什么顺序', onclick: openHomeDialog }, icon('sliders'), h('span', {}, '自定义')))),
       state.settings.prefs.welcomeVersion !== 1 ? h('section', { class: 'welcome-banner' }, h('div', {}, h('strong', {}, '让 T计划 更懂您'), h('p', {}, '新增称呼与偏好设置，不会改变已有课表、任务和计时。')),
         h('button', { class: 'btn outline slim', onclick: () => onboarding.open(true) }, '设置使用偏好')) : null,
@@ -3350,7 +3419,7 @@
     const stat = (value, label, cls) => h('div', { class: 'wk-stat ' + (cls || '') }, h('strong', {}, value), h('small', {}, label));
     const saveFocus = (e) => { if (e.target.value.trim() !== sum.focus) try { commit(C.setWeekPlan(state, monday, { focus: e.target.value })); } catch (error) { toast(error.message); } };
     const saveCapacity = (e) => { try { commit(C.setWeekPlan(state, monday, { capacity: e.target.value.trim() === '' ? null : e.target.value })); } catch (error) { toast(error.message); e.target.value = sum.capacityIsDefault ? '' : sum.capacity; } };
-    $('#main').replaceChildren(
+    replaceContent($('#main'),
       h('header', { class: 'tt-header' }, h('div', {}, h('h2', {}, '本周安排'), h('p', { class: 'sub' }, '把任务拖到某一天，或用卡片上的「改日期」。计划时长和已记录时长是两回事，这里分开显示。')),
         h('div', { class: 'tt-week-nav' }, h('button', { class: 'btn ghost', onclick: () => go(C.addDays(monday, -7)) }, '‹ 上周'),
           h('strong', {}, plainDate(days[0]) + ' – ' + plainDate(days[6]) + (monday === C.weekStart(t) ? '（本周）' : '')),
@@ -3374,6 +3443,7 @@
   }
 
   function render() {
+    studio.applyAppearance();
     if (ui.mode === 'home') ui.space = null; // the workbench is about everything, not one space
     else if (ui.mode !== 'review') closeBento(true);
     renderRail();

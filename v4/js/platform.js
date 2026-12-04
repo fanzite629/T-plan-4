@@ -78,7 +78,7 @@
     const pending = new Map();
     webview.addEventListener('message', (event) => {
       const m = event.data;
-      if (!m || m.kind !== 'http-response') return;
+      if (!m || !['http-response', 'connector-response'].includes(m.kind)) return;
       const p = pending.get(m.id);
       if (!p) return;
       clearTimeout(p.timer);
@@ -117,6 +117,7 @@
     }
     const desktop = {
       name: 'desktop',
+      connect: async (op, args = {}) => (await ask({ kind: 'connector-request', op, args }, 180000)).result,
       canSeeImages: true,
       loadState: () => db.Read(STATE_KEY),
       saveState: (json) => db.Write(STATE_KEY, json),

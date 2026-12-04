@@ -1,0 +1,101 @@
+// Playwright CLI run-code callback. Run only against an isolated browser fixture, never personal storage.
+async (page) => {
+  if (new URL(page.url()).origin !== 'http://127.0.0.1:8769') throw new Error('Use the isolated fixture server on port 8769');
+  page.setDefaultTimeout(10000);
+  const checks = [];
+  const check = (ok, label) => { if (!ok) throw new Error(label); checks.push(label); };
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const read = () => page.evaluate(() => JSON.parse(localStorage.getItem('tplan.v4')));
+  await page.evaluate(() => {
+    const s = TPlanCore.emptyState();
+    Object.assign(s.settings.prefs, { welcomeVersion: 1, onboarded: true, railFolded: { spaces: false } });
+    s.settings.agent.modelId = 'mock-test';
+    s.tasks.push({ id: 'mcu', title: '单片机隔离标记', spaceId: 'space_1', date: TPlanCore.todayISO(), time: '18:00', minutes: 30, done: false });
+    s.messages.push({ id: 'study-old', role: 'assistant', text: '单片机隔离标记', spaceId: 'space_1', at: 1 });
+    TPlanCore.addMemory(s, '单片机隔离标记', 2, 'ai', 'space_1');
+    localStorage.setItem('tplan.v4', JSON.stringify(s));
+  });
+  await page.reload();
+  await button('学习').click();
+  await page.evaluate(() => {
+    window.qaPayloads = [];
+    window.TPlanPlatform.chat = async (_agent, _system, text) => {
+      const payload = JSON.parse(text);
+      window.qaPayloads.push(payload);
+      if (payload.currentSpace === '学习') return new Promise(resolve => {
+        window.qaReply = () => resolve(JSON.stringify({ reply: '学习分区回复', memory: ['新的学习记忆'], actions: [] }));
+      });
+      if (!payload.toolResults.length) return JSON.stringify({ tool: { name: 'get_history', args: { days: 14 } } });
+      return JSON.stringify({ reply: '生活分区回复', memory: ['生活专用记忆'], actions: [] });
+    };
+    window.TPlanFiles.parseFile = () => new Promise(resolve => {
+      window.qaFile = () => resolve({ name: 'study.txt', kind: '文本', text: '单片机隔离标记', units: '8 字' });
+    });
+  });
+  await page.getByRole('textbox', { name: '说说你想做什么，或把课件、图片、代码文件拖进来' }).fill('学习草稿');
+  await page.locator('input[type=file]').setInputFiles({ name: 'study.txt', mimeType: 'text/plain', buffer: Buffer.from('fixture') });
+  await button('生活').click();
+  await page.evaluate(() => window.qaFile());
+  check(await page.locator('#composer').inputValue() === '', '生活区不继承学习草稿');
+  check(!(await page.locator('#main').innerText()).includes('study.txt'), '异步读完的学习附件不会进入生活区');
+  await page.locator('#composer').fill('帮我安排生活');
+  await button('发送').click();
+  await page.getByText('生活分区回复', { exact: true }).waitFor();
+  const life = await page.evaluate(() => window.qaPayloads.filter(p => p.currentSpace === '生活'));
+  check(life.length === 2 && !JSON.stringify(life).includes('单片机隔离标记'), '实际发送与工具查询均无学习主题');
+  check(life[0].otherFiles.length === 0 && life[0].attachments.length === 0, '生活请求无法读取学习附件库');
+  check(life[0].busySlots.length === 1, '保留跨分区占用时间用于避冲突');
+  await button('学习').click();
+  check(await page.locator('#composer').inputValue() === '学习草稿', '切回学习区恢复草稿');
+  check((await page.locator('#main').innerText()).includes('study.txt'), '切回学习区恢复附件');
+  await button('发送').click();
+  await page.waitForFunction(() => typeof window.qaReply === 'function');
+  await button('生活').click();
+  check(await page.locator('.typing').count() === 0, '其他分区不显示学习回答中的气泡');
+  await page.evaluate(() => window.qaReply());
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('tplan.v4')).messages.some(m => m.text === '学习分区回复'));
+  check(!(await page.locator('#main').innerText()).includes('学习分区回复'), '异步回复仍归发送分区');
+  let state = await read();
+  check(state.memory.find(m => m.text === '新的学习记忆').spaceId === 'space_1', '异步学到的记忆仍归学习区');
+  check(state.memory.find(m => m.text === '生活专用记忆').spaceId === 'space_4', '生活记忆独立保存');
+
+  await button('管理分区').click();
+  await button('+ 新分区').click();
+  await page.getByLabel('名称（例如一门课、一个项目）').fill('我的运动');
+  await page.getByLabel('这个分区用来做什么').selectOption('habit');
+  const colors = page.getByRole('button', { name: /^颜色 / });
+  await colors.last().click();
+  await button('保存').click();
+  await page.getByRole('heading', { name: '我的运动 · 规划助手' }).waitFor();
+  state = await read();
+  const custom = state.spaces.find(s => s.name === '我的运动');
+  check(custom?.type === 'habit', '自定义分区保存名称、用途并进入独立对话');
+  await button('管理分区').click();
+  await button('编辑「我的运动」').click();
+  await page.getByLabel('名称（例如一门课、一个项目）').fill('运动记录');
+  await button('保存').click();
+  check((await read()).spaces.find(s => s.id === custom.id).name === '运动记录', '自定义分区可改名');
+  await button('管理分区').click();
+  await button('删除「项目」').click();
+  await button('取消').click();
+  check((await read()).spaces.some(s => s.id === 'space_2'), '取消删除不改数据');
+  await button('管理分区').click();
+  await button('删除「项目」').click();
+  await button('确认删除分区').click();
+  check(!(await read()).spaces.some(s => s.id === 'space_2'), '自带项目分区可以删除');
+  await button('撤销').click();
+  check((await read()).spaces.some(s => s.id === 'space_2'), '删除后可立即撤销');
+  await button('管理分区').click();
+  await button('删除「学习」').click();
+  await button('确认删除分区').click();
+  state = await read();
+  check(state.tasks.find(t => t.id === 'mcu').spaceId === null, '有内容的分区删除后任务保留为未分区');
+  check(state.messages.find(m => m.text === '学习分区回复').spaceId === null, '删除后对话可在总对话找到');
+  check(state.memory.find(m => m.text === '新的学习记忆').spaceId === null, '删除后记忆移到总对话');
+  await page.reload();
+  state = await read();
+  check(!state.spaces.some(s => s.id === 'space_1') && state.spaces.some(s => s.id === custom.id && s.name === '运动记录'), '重新加载后自定义和删除结果保留');
+  await button('管理分区').click();
+  await page.screenshot({ path: 'D:/第一个FDE作品/T-plan-4/output/playwright/space-management.png' });
+  return { passed: checks.length, checks };
+}

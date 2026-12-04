@@ -870,6 +870,12 @@ body { padding: 14px; gap: 0; }
 .shell.rail-compact { --rail-w: 64px; }
 .shell.rail-compact .rail { padding-left: 4px; padding-right: 4px; gap: 8px; }
 .shell.rail-compact .rail-label, .shell.rail-compact .brand-btn .brand-name { display: none; }
+.shell.rail-compact .rail-stack .rail-label { display: block; font-size: 10px; max-width: 56px; }
+.rail-manage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; flex: none; align-self: center; width: 100%; max-width: 88px; min-height: 68px; padding: 10px 3px; margin: 6px 0; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 65%, var(--line)); background: color-mix(in srgb, var(--accent) 22%, var(--panel)); color: var(--text); font-size: 12px; font-weight: 700; line-height: 1.4; white-space: nowrap; box-shadow: 0 3px 10px rgba(150, 75, 35, .10); }
+.rail-manage .icon { width: 24px; height: 24px; }
+.rail-manage:hover { background: color-mix(in srgb, var(--accent) 35%, var(--panel)); border-color: var(--accent); }
+.rail-manage:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.shell.rail-compact .rail-manage { max-width: 56px; }
 .shell.rail-compact .rail-toggle .icon { transform: scaleX(-1); }
 .shell.rail-compact .rail-item > .avatar { width: 40px; height: 40px; font-size: 15px; }
 .shell.rail-compact .rail-item.active::before { left: -4px; top: 4px; height: 32px; }
