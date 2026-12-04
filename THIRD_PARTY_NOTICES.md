@@ -2,10 +2,10 @@
 
 ## PDF.js
 
-- 版本：3.11.174。
+- 版本：6.5.438（npm `pdfjs-dist@6.5.438`，tarball SHA-256 `7461aefcd27c4ef0dd76f9ca5760f09466eb6b3f934432670c12132e7b3d6faa`，npm integrity `sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==`）。
 - 用途：本机 PDF 文字提取与课表页面图像渲染。
-- 仓库文件：`v4/vendor/pdfjs/pdf.min.js`、`pdf.worker.min.js`。
-- 许可：[Apache License 2.0 原文](v4/vendor/pdfjs/LICENSE)。分发时应保留该文件及组件版权信息。
+- 仓库文件：`v4/vendor/pdfjs/` 下的 `pdf.min.mjs`、`pdf.worker.min.mjs`，以及原样复制的 `cmaps/`（中文等预定义字符映射）、`standard_fonts/`、`iccs/` 和 `wasm/` 中的 JBIG2 / OpenJPEG / QCMS 解码器。未包含 PDF 脚本引擎（QuickJS），PDF 内脚本保持关闭。
+- 许可：[Apache License 2.0 原文](v4/vendor/pdfjs/LICENSE)；`wasm/`、`iccs/` 中的组件许可随文件放在同一目录（`wasm/LICENSE_*`、`iccs/LICENSE`）。分发时应保留这些文件及组件版权信息。
 - 上游：[mozilla/pdf.js](https://github.com/mozilla/pdf.js)。
 
 ## Microsoft WebView2

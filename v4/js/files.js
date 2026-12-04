@@ -94,32 +94,47 @@
     return { text: parts.join('\n\n'), units: sheets.length + ' 个工作表' };
   }
 
-  /* ---------- PDF (pdf.js, loaded only when the first PDF arrives) ---------- */
+  /* ---------- PDF (pdf.js 6, loaded only when the first PDF arrives) ----------
+     pdf.js ships as ES modules. The worker module is loaded onto the page as well, so pdf.js runs on the
+     page without starting a separate worker. Character maps let Chinese PDFs that use predefined CMaps
+     extract text, standard fonts and the image decoders help render scanned timetables. Scripting in PDFs
+     stays off, and eval is not used. A page opened straight from disk (file://) cannot load modules, so
+     reading PDFs needs the desktop app or a local server there. */
   let pdfReady;
-  function loadScript(src) {
-    return new Promise((resolve, reject) => {
-      const el = document.createElement('script');
-      el.src = src;
-      el.onload = resolve;
-      el.onerror = () => reject(new Error('无法加载 PDF 组件'));
-      document.head.append(el);
+  const pdfAsset = (path) => new URL('vendor/pdfjs/' + path, document.baseURI).href;
+  function pdfLib() {
+    pdfReady = pdfReady || (async () => {
+      const lib = await import(pdfAsset('pdf.min.mjs'));
+      /** @type {any} */ (globalThis).pdfjsWorker = await import(pdfAsset('pdf.worker.min.mjs'));
+      return lib;
+    })().catch((error) => {
+      pdfReady = null;
+      throw new Error(location.protocol === 'file:' ? '直接从本地文件打开网页时无法读取 PDF。请使用桌面版，或按说明用本地静态服务器打开。' : '无法加载 PDF 组件：' + error.message);
     });
+    return pdfReady;
+  }
+  async function openPdf(buffer) {
+    const lib = await pdfLib();
+    return lib.getDocument({
+      data: buffer, isEvalSupported: false, enableScripting: false,
+      cMapUrl: pdfAsset('cmaps/'), cMapPacked: true, standardFontDataUrl: pdfAsset('standard_fonts/'),
+      wasmUrl: pdfAsset('wasm/'), iccUrl: pdfAsset('iccs/'),
+    }).promise;
   }
   async function readPdf(buffer) {
-    // Loading the worker script on the page lets pdf.js run without a separate worker file request.
-    pdfReady = pdfReady || loadScript('vendor/pdfjs/pdf.min.js').then(() => loadScript('vendor/pdfjs/pdf.worker.min.js'));
-    await pdfReady;
-    const pdf = await window.pdfjsLib.getDocument({ data: buffer, isEvalSupported: false }).promise;
-    const parts = [];
-    let total = 0;
-    for (let n = 1; n <= pdf.numPages && total < MAX_CHARS; n++) {
-      const content = await (await pdf.getPage(n)).getTextContent();
-      let line = '';
-      for (const item of content.items) line += item.str + (item.hasEOL ? '\n' : '');
-      total += line.length;
-      parts.push('[第 ' + n + ' 页]\n' + line.trim());
-    }
-    return { text: parts.join('\n\n'), units: pdf.numPages + ' 页' };
+    const pdf = await openPdf(buffer);
+    try {
+      const parts = [];
+      let total = 0;
+      for (let n = 1; n <= pdf.numPages && total < MAX_CHARS; n++) {
+        const content = await (await pdf.getPage(n)).getTextContent();
+        let line = '';
+        for (const item of content.items) line += item.str + (item.hasEOL ? '\n' : '');
+        total += line.length;
+        parts.push('[第 ' + n + ' 页]\n' + line.trim());
+      }
+      return { text: parts.join('\n\n'), units: pdf.numPages + ' 页' };
+    } finally { await pdf.loadingTask.destroy(); }
   }
 
   /* ---------- images ----------
@@ -254,9 +269,7 @@
     return rows;
   }
   async function schedulePdf(buffer) {
-    pdfReady = pdfReady || loadScript('vendor/pdfjs/pdf.min.js').then(() => loadScript('vendor/pdfjs/pdf.worker.min.js'));
-    await pdfReady;
-    const pdf = await window.pdfjsLib.getDocument({ data: buffer, isEvalSupported: false }).promise;
+    const pdf = await openPdf(buffer);
     const images = [], parts = [];
     try {
       if (pdf.numPages > 8) throw new Error('课表 PDF 最多支持 8 页，请先拆出课表页面');
@@ -271,12 +284,12 @@
         parts.push('[第 ' + n + ' 页]\n' + lines.map(x => x.join('  ')).join('\n'));
         const base = page.getViewport({ scale: 1 }), viewport = page.getViewport({ scale: Math.min(2.5, 2200 / Math.max(base.width, base.height)) });
         const canvas = document.createElement('canvas'); canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
-        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        await page.render({ canvas, canvasContext: canvas.getContext('2d'), viewport }).promise;
         images.push({ mediaType: 'image/jpeg', data: canvas.toDataURL('image/jpeg', 0.88).split(',')[1] });
         canvas.width = canvas.height = 1; page.cleanup();
       }
       return { text: parts.join('\n\n'), images, tables: [], units: pdf.numPages + ' 页' };
-    } finally { await pdf.destroy(); }
+    } finally { await pdf.loadingTask.destroy(); }
   }
   async function parseScheduleFile(file) {
     if (file.size > MAX_BYTES) throw new Error('课表文件超过 30 MB');

@@ -16,7 +16,7 @@ interface TPlanGlobals {
   TPlanOnboarding: any;
   TPlanTimetableUI: any;
   TPlanStudioUI: any;
-  pdfjsLib: any;
+  pdfjsWorker: any;
   chrome: any;
   documentPictureInPicture: any;
 }

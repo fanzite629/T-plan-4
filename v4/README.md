@@ -65,7 +65,7 @@ exports and the planning assistant receives confirmed course times for the next 
 | `js/files.js` | File-to-text parsing (ZIP/XML reader for Office files, pdf.js for PDF) |
 | `js/platform.js` | Browser/desktop storage, model transport and desktop timer bridge |
 | `js/app/*.js` | Rendering and events, one file per feature; shared state on `window.TPlanApp` (see `js/app/base.js`) |
-| `vendor/pdfjs/` | pdf.js 3.11.174 (Apache-2.0) |
+| `vendor/pdfjs/` | pdf.js 6.5.438 (Apache-2.0), loaded as ES modules on first PDF; character maps, standard fonts and image decoders alongside |
 | `core.test.cjs` | Tests for `core.js` and `agent.js` |
 
 ## Test
@@ -77,7 +77,7 @@ node --test v4/core.test.cjs v4/timetable.test.cjs v4-desktop/platform.test.cjs
 ## Known limits
 
 - Old binary Office formats (`.doc`, `.ppt`, `.xls`) need conversion. Local text extraction does not perform OCR; timetable import can send scanned PDF pages to a vision-capable model for review.
-- Some PDFs that rely on predefined CJK character maps may extract as empty text.
+- Reading PDFs needs the page to be served (desktop app, or a local static server): pdf.js 6 is an ES module, which browsers do not load from `file://`. Chinese PDFs that rely on predefined character maps now extract correctly (they came out empty with pdf.js 3).
 - In a browser the floating timer uses Document Picture-in-Picture; without that API it stays in the page. The desktop package uses a native floating window.
 - The model list for Doubao may not load; enter the model or endpoint ID by hand in that case.
 - Some providers may refuse requests sent straight from a browser page. The desktop package uses native HTTP; live model operation still requires the user's provider key and network access.
